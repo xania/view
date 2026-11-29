@@ -31,12 +31,15 @@ export type Instruction =
   | EnumerateInstruction
   | AttachEventInstruction
   | PushChildInstruction
-  | IterateInstruction;
+  | IterateInstruction
+  | SetOutputOffsetInstruction;
 
 export interface IterateInstruction {
+  break: number;
   type: InstructionEnum.Iterate;
   regions: Record<string, any>[];
   offset: number;
+  key: symbol;
 }
 export interface SetTextInstruction {
   type: InstructionEnum.SetText;
@@ -133,6 +136,12 @@ export enum InstructionEnum {
   AttachEvent = 'AttachEvent',
   PushChild = 'PushChild',
   Iterate = 'Iterate',
+  SetOutputOffset = 'SetOutputOffset',
+}
+
+interface SetOutputOffsetInstruction {
+  type: InstructionEnum.SetOutputOffset;
+  offset: number;
 }
 
 interface PushChildInstruction {

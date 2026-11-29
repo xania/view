@@ -98,6 +98,7 @@ export type AutomatonConditionalTarget = {
 export type AutomatonIteratorTarget = {
   traversal: Instruction[];
   output: any[];
+  offset: number;
   template: any[];
   regions: Record<string, any>[];
   patches?: Map<State, Instruction[]>;

@@ -91,7 +91,7 @@ export function traverse(
       const { body, initial, expr: list } = curr;
 
       renderState.viewStack.push(popTarget);
-      sandbox.pushIterator(list.key);
+      sandbox.pushIterator();
 
       const iterScope = sandbox.automaton.currentTarget.scope;
       const iterState = new ItemState<any>(iterScope, list);
@@ -213,79 +213,79 @@ class SelectProperty {
   ) {}
 }
 
-function buildIterator(childScope: Scope, body: ForEachBody, list: Lense) {
-  if (body instanceof Function) {
-    const itemState = new ItemState<any>(childScope, list);
-    return new Iterator(body(itemState), childScope, itemState);
-  } else {
-    return new Iterator(body, childScope);
-  }
-}
+// function buildIterator(childScope: Scope, body: ForEachBody, list: Lense) {
+//   if (body instanceof Function) {
+//     const itemState = new ItemState<any>(childScope, list);
+//     return new Iterator(body(itemState), childScope, itemState);
+//   } else {
+//     return new Iterator(body, childScope);
+//   }
+// }
 
-function initializeIterator(
-  sandbox: Sandbox,
-  tpl: AutomatonTemplate,
-  initial: any[],
-  itemState?: ItemState<any>
-): void | Promise<void> {
-  const { currentTarget } = sandbox.automaton;
-  if (currentTarget.type === AutomatonTargetEnum.Array) {
-    // good
-  } else {
-    throw Error('output not supported');
-  }
-  let currentOutput = currentTarget.output;
+// function initializeIterator(
+//   sandbox: Sandbox,
+//   tpl: AutomatonTemplate,
+//   initial: any[],
+//   itemState?: ItemState<any>
+// ): void | Promise<void> {
+//   const { currentTarget } = sandbox.automaton;
+//   if (currentTarget.type === AutomatonTargetEnum.Array) {
+//     // good
+//   } else {
+//     throw Error('output not supported');
+//   }
+//   let currentOutput = currentTarget.output;
 
-  const itemProgram = itemState && tpl.patches?.get(itemState);
+//   const itemProgram = itemState && tpl.patches?.get(itemState);
 
-  if (itemProgram) {
-    for (let index = 0; index < initial.length; index++) {
-      const value = initial[index];
-      const clone = tpl.items.map(cloneTemplateItem);
-      const region = tpl.createRegion(value);
-      region[itemState.key] = value;
+//   if (itemProgram) {
+//     for (let index = 0; index < initial.length; index++) {
+//       const value = initial[index];
+//       const clone = tpl.items.map(cloneTemplateItem);
+//       const region = tpl.createRegion(value);
+//       region[itemState.key] = value;
 
-      tpl.regions.push(region);
+//       tpl.regions.push(region);
 
-      const exec: ExecuteState = {
-        currentOutput: clone,
-        values: region,
-        valuesStack: [],
-      };
-      const result = sandbox.execute(itemProgram, exec, value);
-      if (result instanceof Promise) {
-        return result.then(async () => {
-          currentOutput.push(...clone);
+//       const exec: ExecuteState = {
+//         currentOutput: clone,
+//         values: region,
+//         valuesStack: [],
+//       };
+//       const result = sandbox.execute(itemProgram, exec, value);
+//       if (result instanceof Promise) {
+//         return result.then(async () => {
+//           currentOutput.push(...clone);
 
-          for (
-            let nextIndex = index + 1;
-            nextIndex < initial.length;
-            nextIndex++
-          ) {
-            const nextValue = initial[nextIndex];
-            const nextClone = tpl.items.map(cloneTemplateItem);
-            const nextRegion = tpl.createRegion(nextValue);
-            nextRegion[itemState.key] = nextValue;
+//           for (
+//             let nextIndex = index + 1;
+//             nextIndex < initial.length;
+//             nextIndex++
+//           ) {
+//             const nextValue = initial[nextIndex];
+//             const nextClone = tpl.items.map(cloneTemplateItem);
+//             const nextRegion = tpl.createRegion(nextValue);
+//             nextRegion[itemState.key] = nextValue;
 
-            tpl.regions.push(nextRegion);
+//             tpl.regions.push(nextRegion);
 
-            const nextExec: ExecuteState = {
-              currentOutput: nextClone,
-              values: nextRegion,
-              valuesStack: [],
-            };
+//             const nextExec: ExecuteState = {
+//               currentOutput: nextClone,
+//               values: nextRegion,
+//               valuesStack: [],
+//             };
 
-            await sandbox.execute(itemProgram, nextExec, nextValue);
-            currentOutput.push(...nextClone);
-          }
-        });
-      }
+//             await sandbox.execute(itemProgram, nextExec, nextValue);
+//             currentOutput.push(...nextClone);
+//           }
+//         });
+//       }
 
-      currentOutput.push(...clone);
-    }
-  } else {
-    for (const value of initial) {
-      tpl.clone(currentOutput, value);
-    }
-  }
-}
+//       currentOutput.push(...clone);
+//     }
+//   } else {
+//     for (const value of initial) {
+//       tpl.clone(currentOutput, value);
+//     }
+//   }
+// }
