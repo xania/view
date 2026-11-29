@@ -3,7 +3,12 @@ import { UpdateCommand } from './commands/update';
 import { reconcile, ReconcileOperation } from './core/reconcile';
 import { concatOptimized, appendStateRead, children } from './json-automaton';
 import { events } from './json-automaton';
-import { InstructionEnum, Program, type Instruction } from './program';
+import {
+  InstructionEnum,
+  IteratorMeta,
+  Program,
+  type Instruction,
+} from './program';
 import {
   ItemState,
   Lense,
@@ -63,7 +68,15 @@ export class Sandbox {
 
     targetStack.push(currentTarget);
     const template: any[] = [];
-    const regions: Record<string, any>[] = [];
+    const regions: IteratorMeta['regions'] = [];
+
+    const iterator = {
+      offset: currentTarget.output.length,
+      regions,
+    };
+
+    currentTarget.iterators.push(iterator);
+
     automaton.currentTarget = {
       output: currentTarget.output,
       type: AutomatonTargetEnum.Iterator,
@@ -71,7 +84,13 @@ export class Sandbox {
       scope: currentTarget.scope.pushScope(),
       template: template,
       regions,
-      traversal: [],
+      traversal: [
+        {
+          type: InstructionEnum.MoveToIterator,
+          iterator,
+          iterators: currentTarget.iterators,
+        },
+      ],
     };
   }
   public targetStack: AutomatonTarget[] = [];
@@ -233,18 +252,18 @@ export class Sandbox {
     }
   }
 
-  pushTemplate() {
-    const { currentTarget } = this.automaton;
-    const nextTarget: AutomatonTarget = {
-      output: [],
-      scope: currentTarget.scope.pushScope(),
-      traversal: [],
-      type: AutomatonTargetEnum.Array,
-    };
+  // pushTemplate() {
+  //   const { currentTarget } = this.automaton;
+  //   const nextTarget: AutomatonTarget = {
+  //     output: [],
+  //     scope: currentTarget.scope.pushScope(),
+  //     traversal: [],
+  //     type: AutomatonTargetEnum.Array,
+  //   };
 
-    this.pushTarget(nextTarget);
-    return true;
-  }
+  //   this.pushTarget(nextTarget);
+  //   return true;
+  // }
 
   pushArray(): boolean | void {
     const nextTarget = this.automaton.appendArray();
@@ -314,6 +333,7 @@ export class Sandbox {
         } else {
           if (currentTarget.type === AutomatonTargetEnum.Iterator) {
             const program: Instruction[] = [
+              ...currentTarget.traversal,
               {
                 type: InstructionEnum.Iterate,
                 regions: currentTarget.regions,
@@ -327,13 +347,6 @@ export class Sandbox {
                 steps: -(updates.length + 2),
               },
             ];
-
-            if (currentTarget.offset > 0) {
-              program.unshift({
-                type: InstructionEnum.SetOutputOffset,
-                offset: currentTarget.offset,
-              });
-            }
 
             if (parentPatches.has(state)) {
               const statePatches = parentPatches.get(state)!;
@@ -655,8 +668,19 @@ export class Sandbox {
           }
           break;
 
-        case InstructionEnum.SetOutputOffset:
-          exec.offset = instruction.offset;
+        case InstructionEnum.MoveToIterator:
+          const { iterator, iterators } = instruction;
+
+          let iterOffset = iterator.offset;
+          for (const iter of iterators) {
+            if (iter === iterator) {
+              break;
+            } else {
+              for (const region of iter.regions) {
+                iterOffset += region.length;
+              }
+            }
+          }
           break;
 
         case InstructionEnum.Iterate:

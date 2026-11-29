@@ -104,6 +104,33 @@ describe('render list', () => {
     expect(root).toStrictEqual(['root', 456, 456, 456]);
   });
 
+  it('foreach external state with sibling foreach', async () => {
+    // prepare view
+    var values = useState([1, 2]);
+    const state1 = useState(1);
+    const state2 = useState(2);
+    const view = [ForEach(values, state1), ForEach(values, state2)];
+
+    // render view
+    const root: any[] = ['root'];
+    const sandbox = await render(view, new JsonAutomaton(root));
+
+    // assert
+    expect(root).toStrictEqual(['root', [1, 1, 2, 2]]);
+
+    // additional update
+    sandbox.update(state1, 456);
+
+    // assert
+    expect(root).toStrictEqual(['root', [456, 456, 2, 2]]);
+
+    // additional update
+    sandbox.update(state2, 45);
+
+    // assert
+    expect(root).toStrictEqual(['root', [456, 456, 45, 45]]);
+  });
+
   it('nested foreach basic', () => {
     // prepare view
     var values = useState([1, 2]);

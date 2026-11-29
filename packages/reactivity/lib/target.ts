@@ -1,4 +1,4 @@
-import { Instruction, Program } from './program';
+import { Instruction, IteratorMeta, Program } from './program';
 import { ArrayFragment } from './sandbox';
 import { Scope, State } from './state';
 
@@ -116,6 +116,8 @@ export type AutomatonArrayTarget = {
   init?: Instruction[];
   scope: Scope;
   type: AutomatonTargetEnum.Array;
+
+  iterators: IteratorMeta[];
 };
 
 export type AutomatonObjectTarget = {

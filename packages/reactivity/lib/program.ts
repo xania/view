@@ -32,7 +32,7 @@ export type Instruction =
   | AttachEventInstruction
   | PushChildInstruction
   | IterateInstruction
-  | SetOutputOffsetInstruction;
+  | MoveToIteratorInstruction;
 
 export interface IterateInstruction {
   break: number;
@@ -136,12 +136,17 @@ export enum InstructionEnum {
   AttachEvent = 'AttachEvent',
   PushChild = 'PushChild',
   Iterate = 'Iterate',
-  SetOutputOffset = 'SetOutputOffset',
+  MoveToIterator = 'MoveToIterator',
 }
 
-interface SetOutputOffsetInstruction {
-  type: InstructionEnum.SetOutputOffset;
+export interface IteratorMeta {
   offset: number;
+  regions: { length: number }[];
+}
+interface MoveToIteratorInstruction {
+  type: InstructionEnum.MoveToIterator;
+  iterator: IteratorMeta;
+  iterators: IteratorMeta[];
 }
 
 interface PushChildInstruction {

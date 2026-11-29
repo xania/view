@@ -235,7 +235,7 @@ export class JsonAutomaton implements Automaton {
         },
       ];
     } else if (target.type === AutomatonTargetEnum.Iterator) {
-      const { template, region, offset } = target;
+      const { template } = target;
       const idx = template.length;
       template.push(value);
       return [
