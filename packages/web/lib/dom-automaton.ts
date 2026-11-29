@@ -106,29 +106,29 @@ export class DomAutomaton implements Automaton {
     );
     const state = resolveRootState(lense);
 
-    return {
-      output: conditional,
-      traversal: [
-        {
-          type: InstructionEnum.PushOutput,
-          output: conditional.fragment,
-        },
-      ],
-      scope: currentTarget.scope,
-      patches: new Map<State, Program>([
-        [
-          state,
-          (() => {
-            const program = appendStateRead(lense, []);
-            program.push({
-              type: InstructionEnum.Show,
-              node: conditional,
-            } as Instruction);
-            return program;
-          })(),
-        ],
-      ]),
-    };
+    // return {
+    //   output: conditional,
+    //   traversal: [
+    //     {
+    //       type: InstructionEnum.PushOutput,
+    //       output: conditional.fragment,
+    //     },
+    //   ],
+    //   scope: currentTarget.scope,
+    //   patches: new Map<State, Program>([
+    //     [
+    //       state,
+    //       (() => {
+    //         const program = appendStateRead(lense, []);
+    //         // program.push({
+    //         //   type: InstructionEnum.Show,
+    //         //   node: conditional,
+    //         // } as Instruction);
+    //         return program;
+    //       })(),
+    //     ],
+    //   ]),
+    // };
   }
 
   pushTemplate(): AutomatonTemplateTarget {

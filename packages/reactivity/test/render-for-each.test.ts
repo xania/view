@@ -5,7 +5,7 @@ import { JsonAutomaton } from '../lib/json-automaton';
 import { ForEach } from '../lib/core/for';
 
 describe('render list', () => {
-  it('foreach basic', () => {
+  it('foreach with static template', () => {
     // prepare view
     var values = useState([1, 2, 3]);
     const view = ForEach(values, '-');
@@ -71,7 +71,7 @@ describe('render list', () => {
     ]);
   });
 
-  it('foreach item state', async () => {
+  it('foreach item state simple', async () => {
     // prepare view
     var values = useState([1, 2, 3]);
     const view = ForEach(values, (e) => e);
@@ -82,6 +82,26 @@ describe('render list', () => {
 
     // assert
     expect(root).toStrictEqual(['root', 1, 2, 3]);
+  });
+
+  it('foreach external state simple', async () => {
+    // prepare view
+    var values = useState([1, 2, 3]);
+    const state = useState(123);
+    const view = ForEach(values, state);
+
+    // render view
+    const root: any[] = ['root'];
+    const sandbox = await render(view, new JsonAutomaton(root));
+
+    // assert
+    expect(root).toStrictEqual(['root', 123, 123, 123]);
+
+    // additional update
+    sandbox.update(state, 456);
+
+    // assert
+    expect(root).toStrictEqual(['root', 456, 456, 456]);
   });
 
   it('nested foreach basic', () => {
@@ -101,7 +121,9 @@ describe('render list', () => {
 
   it('foreach item state with async values', async () => {
     const values = useState([1, 2, 3]);
-    const view = ForEach(values, (item) => item.map((value) => Promise.resolve(value * 2)));
+    const view = ForEach(values, (item) =>
+      item.map((value) => Promise.resolve(value * 2))
+    );
 
     const root: any[] = ['root'];
     await render(view, new JsonAutomaton(root));

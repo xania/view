@@ -90,20 +90,38 @@ export function traverse(
     } else if (curr.constructor === ForEachComponent) {
       const { body, initial, expr: list } = curr;
 
-      sandbox.pushTemplate();
+      renderState.viewStack.push(popTarget);
+      sandbox.pushIterator(list.key);
 
-      const tplScope = sandbox.automaton.currentTarget.scope;
-      const iterator = buildIterator(tplScope, body, list);
-      renderState.viewStack.push(() => {
-        const { itemState } = iterator;
-        const tpl = sandbox.popTemplate();
-        if (initial) {
-          initializeIterator(sandbox, tpl, initial, itemState);
-        }
-        sandbox.registerReconciler(list, tpl, itemState);
-      });
+      const iterScope = sandbox.automaton.currentTarget.scope;
+      const iterState = new ItemState<any>(iterScope, list);
 
-      renderState.viewStack.push(iterator.body);
+      if (initial) {
+        renderState.viewStack.push(() => {
+          sandbox.pushItems(initial, iterState);
+        });
+      }
+
+      if (body instanceof Function) {
+        renderState.viewStack.push(body(iterState));
+      } else {
+        renderState.viewStack.push(body);
+      }
+
+      // sandbox.pushTemplate();
+
+      // const tplScope = sandbox.automaton.currentTarget.scope;
+      // const iterator = buildIterator(tplScope, body, list);
+      // renderState.viewStack.push(() => {
+      //   const { itemState } = iterator;
+      //   const tpl = sandbox.popTemplate();
+      //   if (initial) {
+      //     initializeIterator(sandbox, tpl, initial, itemState);
+      //   }
+      //   sandbox.registerReconciler(list, tpl, itemState);
+      // });
+
+      // renderState.viewStack.push(iterator.body);
     } else if (curr instanceof Function) {
       const result = curr();
       if (result instanceof Promise) {

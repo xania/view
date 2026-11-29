@@ -12,7 +12,6 @@ export type Instruction =
   | SetTextInstruction
   | ReadInstruction
   | EffectInstruction
-  | ShowInstruction
   | CloneInstruction
   | JumpInstruction
   | BranchInstruction
@@ -31,7 +30,14 @@ export type Instruction =
   | PushChildrenFragmentInstruction
   | EnumerateInstruction
   | AttachEventInstruction
-  | PushChildInstruction;
+  | PushChildInstruction
+  | IterateInstruction;
+
+export interface IterateInstruction {
+  type: InstructionEnum.Iterate;
+  regions: Record<string, any>[];
+  offset: number;
+}
 export interface SetTextInstruction {
   type: InstructionEnum.SetText;
   node: ITextNode;
@@ -58,10 +64,6 @@ export interface FuncInstruction {
 export interface EffectInstruction {
   type: InstructionEnum.Effect;
   func: (x: any) => void | Promise<void>;
-}
-
-export interface ShowInstruction {
-  type: InstructionEnum.Show;
 }
 
 export interface CloneInstruction {
@@ -130,6 +132,7 @@ export enum InstructionEnum {
   Enumerate = 'Enumerate',
   AttachEvent = 'AttachEvent',
   PushChild = 'PushChild',
+  Iterate = 'Iterate',
 }
 
 interface PushChildInstruction {

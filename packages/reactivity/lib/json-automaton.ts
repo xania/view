@@ -26,7 +26,7 @@ export type ObjectEvents = Record<string, Function>;
 export class JsonAutomaton implements Automaton {
   public currentTarget: AutomatonTarget;
   constructor(
-    private rootOutput: AutomatonObject | any[],
+    rootOutput: AutomatonObject | any[],
     public scope: Scope = RootScope
   ) {
     if (rootOutput instanceof Array)
@@ -36,6 +36,7 @@ export class JsonAutomaton implements Automaton {
         patches: new Map(),
         scope,
         type: AutomatonTargetEnum.Array,
+        iterators: [],
       };
     else {
       this.currentTarget = {
@@ -155,6 +156,7 @@ export class JsonAutomaton implements Automaton {
       ],
       scope: this.currentTarget.scope,
       type: AutomatonTargetEnum.Array,
+      iterators: [],
     };
   }
 
@@ -232,6 +234,16 @@ export class JsonAutomaton implements Automaton {
           prop: prop,
         },
       ];
+    } else if (target.type === AutomatonTargetEnum.Iterator) {
+      const { template, region, offset } = target;
+      const idx = template.length;
+      template.push(value);
+      return [
+        {
+          type: InstructionEnum.PushIndex,
+          index: idx,
+        },
+      ];
     } else {
       throw Error(
         'invalid state: current expected to be array or object when appending value'
@@ -254,6 +266,7 @@ export class JsonAutomaton implements Automaton {
       output: copy,
       traversal: this.append(currentTarget, copy) ?? [],
       scope: currentTarget.scope,
+      iterators: [],
     };
   }
 
@@ -296,6 +309,17 @@ export class JsonAutomaton implements Automaton {
           'invalid state: current object target does not specify a property to append value to'
         );
       }
+    } else if (currentTarget.type === AutomatonTargetEnum.Iterator) {
+      const { template } = currentTarget;
+      const nodeIndex = template.length;
+      template.push(stateValue);
+
+      return [
+        {
+          type: InstructionEnum.UpdateArray,
+          index: nodeIndex,
+        },
+      ];
     } else {
       throw Error('unexpected target');
     }
@@ -315,6 +339,8 @@ export class JsonAutomaton implements Automaton {
       }
     } else if (currentTarget.type === AutomatonTargetEnum.Conditional) {
       currentTarget.output.push(content);
+    } else if (currentTarget.type === AutomatonTargetEnum.Iterator) {
+      currentTarget.template.push(content);
     } else {
       debugger;
       throw Error('invalid target type');

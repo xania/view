@@ -6,12 +6,14 @@ export enum AutomatonTargetEnum {
   Array = 'array',
   Object = 'object',
   Conditional = 'conditional',
+  Iterator = 'iterator',
 }
 
 export type AutomatonTarget =
   | AutomatonArrayTarget
   | AutomatonObjectTarget
-  | AutomatonConditionalTarget;
+  | AutomatonConditionalTarget
+  | AutomatonIteratorTarget;
 
 export class ConditionalOutput {
   public offline: any[] = [];
@@ -93,9 +95,20 @@ export type AutomatonConditionalTarget = {
   type: AutomatonTargetEnum.Conditional;
 };
 
+export type AutomatonIteratorTarget = {
+  traversal: Instruction[];
+  output: any[];
+  template: any[];
+  regions: Record<string, any>[];
+  patches?: Map<State, Instruction[]>;
+  events?: Map<Event, Instruction[]>;
+  init?: Instruction[];
+  scope: Scope;
+  type: AutomatonTargetEnum.Iterator;
+};
+
 export type AutomatonArrayTarget = {
   output: any[];
-  offset?: number;
   traversal: Program;
   patches?: Map<State, Instruction[]>;
   events?: Map<Event, Instruction[]>;

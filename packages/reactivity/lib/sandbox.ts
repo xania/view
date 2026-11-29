@@ -23,6 +23,61 @@ import {
 } from './target';
 
 export class Sandbox {
+  pushItems(items: unknown[], iterState: ItemState<unknown>) {
+    const { currentTarget } = this.automaton;
+    if (currentTarget.type !== AutomatonTargetEnum.Iterator) {
+      throw Error('Cannot push item on non-iterator target');
+    }
+
+    const { patches } = currentTarget;
+    const clonePatches = patches?.get(iterState);
+
+    for (const item of items) {
+      // Process each item
+      const clone = currentTarget.template.map(cloneTemplateItem);
+
+      if (clonePatches) {
+        const exec = {
+          currentOutput: clone,
+          instructionIdx: 0,
+          outputStack: [],
+          values: { [iterState.key]: item },
+          valuesStack: [],
+        };
+        // Process clone patches
+        this.execute(clonePatches, exec, item);
+      }
+
+      currentTarget.regions.push({ length: clone.length });
+      currentTarget.output.push(...clone);
+    }
+  }
+  pushIterator() {
+    const { targetStack, automaton } = this;
+    const { currentTarget } = automaton;
+
+    if (currentTarget.type !== AutomatonTargetEnum.Array) {
+      throw Error('Cannot push iterator on non-array target');
+    }
+
+    targetStack.push(currentTarget);
+    const template: any[] = [];
+    const regions: Record<string, any>[] = [];
+    automaton.currentTarget = {
+      output: currentTarget.output,
+      type: AutomatonTargetEnum.Iterator,
+      scope: currentTarget.scope.pushScope(),
+      template: template,
+      regions,
+      traversal: [
+        {
+          type: InstructionEnum.Iterate,
+          regions,
+          offset: currentTarget.output.length,
+        },
+      ],
+    };
+  }
   public targetStack: AutomatonTarget[] = [];
 
   constructor(
@@ -497,9 +552,6 @@ export class Sandbox {
           const childrenList = exec.currentOutput[children];
           childrenList[childIdx] = currentValue;
           break;
-        case InstructionEnum.Show:
-          instruction.node.show(currentValue);
-          break;
         case InstructionEnum.Jump:
           instructionIdx += instruction.steps;
           break;
@@ -572,6 +624,21 @@ export class Sandbox {
             );
           }
           break;
+
+        case InstructionEnum.Iterate:
+          let { regions, offset } = instruction;
+
+          for (const region of regions) {
+            this.execute(program, {
+              currentOutput: new ArrayFragment(exec.currentOutput, offset),
+              values: region,
+              valuesStack: [...exec.valuesStack, exec.values],
+              instructionIdx: instructionIdx + 1,
+            });
+            offset += region.length;
+          }
+
+          return;
 
         case InstructionEnum.Enumerate:
           {
