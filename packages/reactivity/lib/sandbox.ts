@@ -831,17 +831,21 @@ export class Sandbox {
 
           const operations: Generator<ReconcileOperation, void> = (memory[
             reconcileKey
-          ] ??= reconcile(currentValue, reconcileRegions, {
-            length: instruction.template.length,
-            offset: exec.offset ?? 0,
-            itemKey: instruction.itemKey,
-          }));
+          ] ??= (() => {
+            exec.valuesStack.push(exec.values);
+            return reconcile(currentValue, reconcileRegions, {
+              length: instruction.template.length,
+              offset: exec.offset ?? 0,
+              itemKey: instruction.itemKey,
+            });
+          })());
 
           while (true) {
             const next = operations.next();
             if (next.done) {
               memory[reconcileKey] = null;
               instructionIdx += instruction.break;
+              exec.values = exec.valuesStack.pop();
               break;
             }
 

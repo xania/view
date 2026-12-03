@@ -227,6 +227,26 @@ describe('render list', () => {
     expect(root[3]).toBe(third);
   });
 
+  it('keeps parent list values available while reconciling foreach items', async () => {
+    const values = useState([1]);
+    const view = ForEach(
+      values,
+      values.map((items) => items.length)
+    );
+    const root: any[] = ['root'];
+    const sandbox = await render(view, new JsonAutomaton(root));
+
+    expect(root).toStrictEqual(['root', 1]);
+
+    await sandbox.update(values, [2, 3]);
+
+    expect(root).toStrictEqual(['root', 2, 2]);
+
+    await sandbox.update(values, [4]);
+
+    expect(root).toStrictEqual(['root', 1]);
+  });
+
   it('updates foreach sibling mappings from the same item state', async () => {
     const values = useState([1]);
     const view = ForEach(values, (v) => ({
