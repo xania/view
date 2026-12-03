@@ -91,10 +91,11 @@ export function traverse(
       const { body, initial, expr: list } = curr;
 
       renderState.viewStack.push(popTarget);
-      sandbox.pushIterator();
 
       const iterScope = sandbox.automaton.currentTarget.scope;
       const iterState = new ItemState<any>(iterScope, list);
+      sandbox.pushIterator(list, iterState);
+
 
       if (initial) {
         renderState.viewStack.push(() => {

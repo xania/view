@@ -230,7 +230,7 @@ describe('render list', () => {
     const sandbox = await render(view, new JsonAutomaton(root));
 
     expect(root).toStrictEqual([
-      'root',
+      'root', 
       {
         value: 1,
         double: 2,

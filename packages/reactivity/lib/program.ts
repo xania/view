@@ -1,6 +1,5 @@
 import type { ITextNode } from './automaton';
 import type { AutomatonTemplate } from './target';
-import type { ReconcileOperation } from './core/reconcile';
 import type { Event } from './event';
 import type { ArrayFragment } from './sandbox';
 
@@ -33,6 +32,15 @@ export type Instruction =
   | PushChildInstruction
   | IterateInstruction
   | MoveToIteratorInstruction;
+
+export interface ReconcileInstruction {
+  type: InstructionEnum.Reconcile;
+  regions: Region[];
+  source: symbol;
+  key: symbol;
+  break: number;
+  template: any[];
+}
 
 export interface IterateInstruction {
   break: number;
@@ -141,7 +149,7 @@ export enum InstructionEnum {
 
 export interface IteratorMeta {
   offset: number;
-  regions: { length: number }[];
+  regions: Region[];
 }
 interface MoveToIteratorInstruction {
   type: InstructionEnum.MoveToIterator;
@@ -167,12 +175,12 @@ interface EnumerateInstruction {
   fragmentIdx: number;
   fragment?: ArrayFragment;
 }
-interface ReconcileInstruction {
-  type: InstructionEnum.Reconcile;
-  tpl: AutomatonTemplate;
-  key: symbol;
-  break: number;
-}
+
+export type Region<T = any> = {
+  key: T;
+  length: number;
+} & Record<string | symbol, any>;
+
 interface PushArrayFragmentInstruction {
   type: InstructionEnum.PushArrayFragment;
   offset: number;

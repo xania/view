@@ -3,7 +3,7 @@ import { reconcile, type ReconcileOperation } from '../lib/core/reconcile';
 
 describe('reconcile', () => {
   it('creates insert operations for each item in an initial list', () => {
-    expect(Array.from(reconcile([1, 2], createTemplate()))).toEqual([
+    expect(Array.from(reconcile([1, 2], createRegions()))).toEqual([
       { type: 'insert', index: 0, value: 1 },
       { type: 'insert', index: 1, value: 2 },
     ]);
@@ -13,12 +13,12 @@ describe('reconcile', () => {
     const prev = [1, 2, 3, 4];
     const next = [2, 5, 4, 1];
     const target = prev.slice();
-    const template = createTemplate(prev);
+    const regions = createRegions(prev);
 
-    applyOperations(target, reconcile(next, template), template);
+    applyOperations(target, reconcile(next, regions), regions);
 
     expect(target).toEqual(next);
-    expect(template.regions.map((region) => region.key)).toEqual(next);
+    expect(regions.map((region) => region.key)).toEqual(next);
   });
 
   it('transforms object arrays by identity', () => {
@@ -28,86 +28,84 @@ describe('reconcile', () => {
     const d = { id: 4, value: 'd' };
     const next = [b, c, d, a];
     const target = [a, b, c];
-    const template = createTemplate(target);
+    const regions = createRegions(target);
 
-    applyOperations(target, reconcile(next, template), template);
+    applyOperations(target, reconcile(next, regions), regions);
 
     expect(target).toEqual(next);
-    expect(template.regions.map((region) => region.key)).toEqual(next);
+    expect(regions.map((region) => region.key)).toEqual(next);
   });
 
   it('does not move preserved suffix values into the middle', () => {
     const prev = ['a', 'b'];
     const next = ['b', 'a', 'b'];
     const target = prev.slice();
-    const template = createTemplate(prev);
+    const regions = createRegions(prev);
 
-    applyOperations(target, reconcile(next, template), template);
+    applyOperations(target, reconcile(next, regions), regions);
 
     expect(target).toEqual(next);
-    expect(template.regions.map((region) => region.key)).toEqual(next);
+    expect(regions.map((region) => region.key)).toEqual(next);
   });
 
   it('returns one operation at a time', () => {
-    const template = createTemplate<number>();
-    const operations = reconcile([1, 2], template);
+    const regions = createRegions<number>();
+    const operations = reconcile([1, 2], regions);
 
     expect(operations.next().value).toEqual({
       type: 'insert',
       index: 0,
       value: 1,
     });
-    template.regions.splice(0, 0, { key: 1 });
-    expect(template.regions.map((region) => region.key)).toEqual([1]);
+    regions.splice(0, 0, { key: 1 });
+    expect(regions.map((region) => region.key)).toEqual([1]);
 
     expect(operations.next().value).toEqual({
       type: 'insert',
       index: 1,
       value: 2,
     });
-    template.regions.splice(1, 0, { key: 2 });
-    expect(template.regions.map((region) => region.key)).toEqual([1, 2]);
+    regions.splice(1, 0, { key: 2 });
+    expect(regions.map((region) => region.key)).toEqual([1, 2]);
     expect(operations.next()).toEqual({ value: undefined, done: true });
   });
 
   it('continues reconciling from its internal state', () => {
-    const template = createTemplate([1, 2, 3]);
+    const regions = createRegions([1, 2, 3]);
     const target = [1, 2, 3];
     const next = [3, 1, 4];
-    const operations = reconcile(next, template);
+    const operations = reconcile(next, regions);
 
-    applyOperations(target, operations, template);
+    applyOperations(target, operations, regions);
 
     expect(target).toEqual(next);
-    expect(template.regions.map((region) => region.key)).toEqual(next);
+    expect(regions.map((region) => region.key)).toEqual(next);
   });
 });
 
-function createTemplate<T>(values: T[] = []) {
-  return {
-    regions: values.map((key) => ({ key })),
-  };
+function createRegions<T>(values: T[] = []) {
+  return values.map((key) => ({ key }));
 }
 
 function applyOperations<T>(
   target: T[],
   operations: Generator<ReconcileOperation<T>, void>,
-  template: ReturnType<typeof createTemplate<T>>
+  regions: ReturnType<typeof createRegions<T>>
 ) {
   for (const operation of operations) {
-    applyOperation(target, operation, template);
+    applyOperation(target, operation, regions);
   }
 }
 
 function applyOperation<T>(
   target: T[],
   operation: ReconcileOperation<T>,
-  template: ReturnType<typeof createTemplate<T>>
+  regions: ReturnType<typeof createRegions<T>>
 ) {
   switch (operation.type) {
     case 'insert':
       target.splice(operation.index, 0, operation.value);
-      template.regions.splice(operation.index, 0, { key: operation.value });
+      regions.splice(operation.index, 0, { key: operation.value });
       break;
     case 'remove':
       target.splice(operation.index, 1);

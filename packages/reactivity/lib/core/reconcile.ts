@@ -33,10 +33,8 @@ interface ReconcileTemplate<T> {
 
 export function* reconcile<T>(
   next: readonly T[],
-  tpl: ReconcileTemplate<T>
+  regions: Region<T>[]
 ): Generator<ReconcileOperation<T>, void> {
-  const { regions } = tpl;
-
   let start = 0;
   let currentEnd = regions.length;
   let nextEnd = next.length;
