@@ -1,6 +1,6 @@
 import { Instruction, IteratorMeta, Program, Region } from './program';
 import { ArrayFragment } from './sandbox';
-import { Lense, Scope, State } from './state';
+import { ItemState, Lense, Scope, State } from './state';
 
 export enum AutomatonTargetEnum {
   Array = 'array',
@@ -97,7 +97,7 @@ export type AutomatonConditionalTarget = {
 
 export type AutomatonIteratorTarget = {
   list: Lense;
-  item: Lense;
+  item: ItemState;
   traversal: Instruction[];
   output: any[];
   offset: number;

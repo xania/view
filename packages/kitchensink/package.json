@@ -12,7 +12,7 @@
     "@xania/reactivity": "workspace:*"
   },
   "devDependencies": {
-    "vite": "^8.0.16",
-    "typescript": "^6.0.3"
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
   }
 }

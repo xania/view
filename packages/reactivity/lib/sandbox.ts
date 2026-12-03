@@ -27,10 +27,13 @@ import {
   ConditionalOutput,
 } from './target';
 
-const EMPTY: any[] = [];
+const EMPTY: readonly any[] = [];
 
 export class Sandbox {
-  pushItems(items: unknown[], iterState: ItemState<unknown>): void | Promise<void> {
+  pushItems(
+    items: unknown[],
+    iterState: ItemState<unknown>
+  ): void | Promise<void> {
     const { currentTarget } = this.automaton;
     if (currentTarget.type !== AutomatonTargetEnum.Iterator) {
       throw Error('Cannot push item on non-iterator target');
@@ -49,14 +52,18 @@ export class Sandbox {
         };
 
         if (clonePatches) {
-          const result = this.execute(clonePatches, {
-            currentOutput: clone,
-            instructionIdx: 0,
-            outputStack: [],
-            values: { [iterState.key]: item },
-            valuesStack: [],
-            memory: {},
-          }, item);
+          const result = this.execute(
+            clonePatches,
+            {
+              currentOutput: clone,
+              instructionIdx: 0,
+              outputStack: [],
+              values: { [iterState.key]: item },
+              valuesStack: [],
+              memory: {},
+            },
+            item
+          );
           if (result instanceof Promise) {
             return result.then(() => {
               append();
@@ -69,7 +76,7 @@ export class Sandbox {
     };
     return appendItems(0);
   }
-  pushIterator(list: Lense, item: Lense) {
+  pushIterator(list: Lense, item: ItemState) {
     const { targetStack, automaton } = this;
     const { currentTarget } = automaton;
 
@@ -339,9 +346,9 @@ export class Sandbox {
     }
 
     if (currentTarget.type === AutomatonTargetEnum.Iterator) {
-      const itemRootState = resolveRootState(currentTarget.item);
-      const itemPatchProgram: Program =
-        currentTarget.patches?.get(itemRootState) ?? EMPTY;
+      const itemState = currentTarget.item;
+      const itemPatchProgram: readonly Instruction[] =
+        currentTarget.patches?.get(itemState) ?? EMPTY;
 
       const parentPatches = (parentTarget.patches ??= new Map<
         State<any>,
@@ -364,6 +371,7 @@ export class Sandbox {
           break: (itemPatchProgram?.length ?? 0) + 1,
           key: Symbol('reconcile-key'),
           template: currentTarget.template,
+          itemKey: itemState.key,
         },
         ...itemPatchProgram,
         {
@@ -814,43 +822,55 @@ export class Sandbox {
         case InstructionEnum.Reconcile:
           const { key: reconcileKey, regions: reconcileRegions } = instruction;
 
-          let operations: Generator<ReconcileOperation, void> =
-            memory[reconcileKey];
-
-          if (!operations) {
-            operations = reconcile(currentValue, reconcileRegions);
-            memory[reconcileKey] = operations;
+          const { currentTarget } = this.automaton;
+          if (currentTarget.type !== AutomatonTargetEnum.Array) {
+            throw Error(
+              ' Reconcile instruction can only be executed on an array target'
+            );
           }
+
+          const operations: Generator<ReconcileOperation, void> = (memory[
+            reconcileKey
+          ] ??= reconcile(currentValue, reconcileRegions, {
+            length: instruction.template.length,
+            offset: exec.offset ?? 0,
+            itemKey: instruction.itemKey,
+          }));
 
           while (true) {
             const next = operations.next();
             if (next.done) {
-              delete memory[reconcileKey];
+              memory[reconcileKey] = null;
               instructionIdx += instruction.break;
               break;
             }
 
             if (next.value.type === 'insert') {
-              const { value, index } = next.value;
+              const { value, index, offset: insertOffset } = next.value;
               const clone = instruction.template.map(cloneTemplateItem);
+              const region = reconcileRegions[index];
 
-              let offset = exec.offset ?? 0;
-
-              for (let i = 0; i < index; i++) {
-                const previousRegion = reconcileRegions[i];
-                offset += previousRegion.length;
-              }
-
-              reconcileRegions.splice(index, 0, {
-                key: value,
-                length: clone.length,
-              });
-
-              if (exec.currentOutput instanceof Array) {
-                exec.currentOutput.splice(offset, 0, ...clone);
-              }
+              exec.currentOutput.splice(insertOffset, 0, ...clone);
+              exec.offset = insertOffset;
+              exec.values = region;
 
               break;
+            } else if (next.value.type === 'update') {
+              const { value, index, offset: updateOffset } = next.value;
+              const region = reconcileRegions[index];
+              region.key = value;
+              exec.offset = updateOffset;
+
+              break;
+            } else if (next.value.type === 'remove') {
+              const { offset: removeOffset, length: regionLength } = next.value;
+
+              exec.currentOutput.splice(removeOffset, regionLength);
+            } else if (next.value.type === 'move') {
+              const { from, to } = next.value;
+              const region = reconcileRegions[from];
+              reconcileRegions.splice(from, 1);
+              reconcileRegions.splice(to, 0, region);
             }
           }
 

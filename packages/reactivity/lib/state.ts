@@ -59,7 +59,7 @@ export class State<T = any> implements Lense<T> {
   }
 }
 
-export class ItemState<T> implements Lense<T> {
+export class ItemState<T = any> implements Lense<T> {
   public readonly key: symbol = Symbol();
 
   constructor(

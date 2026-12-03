@@ -34,6 +34,7 @@ export type Instruction =
   | MoveToIteratorInstruction;
 
 export interface ReconcileInstruction {
+  itemKey: symbol;
   type: InstructionEnum.Reconcile;
   regions: Region[];
   source: symbol;
