@@ -30,7 +30,7 @@ import {
 const EMPTY: any[] = [];
 
 export class Sandbox {
-  pushItems(items: unknown[], iterState: ItemState<unknown>) {
+  pushItems(items: unknown[], iterState: ItemState<unknown>): void | Promise<void> {
     const { currentTarget } = this.automaton;
     if (currentTarget.type !== AutomatonTargetEnum.Iterator) {
       throw Error('Cannot push item on non-iterator target');
@@ -39,26 +39,35 @@ export class Sandbox {
     const { patches } = currentTarget;
     const clonePatches = patches?.get(iterState);
 
-    for (const item of items) {
-      // Process each item
-      const clone = currentTarget.template.map(cloneTemplateItem);
-
-      if (clonePatches) {
-        const exec: ExecuteState = {
-          currentOutput: clone,
-          instructionIdx: 0,
-          outputStack: [],
-          values: { [iterState.key]: item },
-          valuesStack: [],
-          memory: {},
+    const appendItems = (start: number): void | Promise<void> => {
+      for (let index = start; index < items.length; index++) {
+        const item = items[index];
+        const clone = currentTarget.template.map(cloneTemplateItem);
+        const append = () => {
+          currentTarget.regions.push({ key: item, length: clone.length });
+          currentTarget.output.push(...clone);
         };
-        // Process clone patches
-        this.execute(clonePatches, exec, item);
-      }
 
-      currentTarget.regions.push({ key: item, length: clone.length });
-      currentTarget.output.push(...clone);
-    }
+        if (clonePatches) {
+          const result = this.execute(clonePatches, {
+            currentOutput: clone,
+            instructionIdx: 0,
+            outputStack: [],
+            values: { [iterState.key]: item },
+            valuesStack: [],
+            memory: {},
+          }, item);
+          if (result instanceof Promise) {
+            return result.then(() => {
+              append();
+              return appendItems(index + 1);
+            });
+          }
+        }
+        append();
+      }
+    };
+    return appendItems(0);
   }
   pushIterator(list: Lense, item: Lense) {
     const { targetStack, automaton } = this;

@@ -98,9 +98,7 @@ export function traverse(
 
 
       if (initial) {
-        renderState.viewStack.push(() => {
-          sandbox.pushItems(initial, iterState);
-        });
+        renderState.viewStack.push(() => sandbox.pushItems(initial, iterState));
       }
 
       if (body instanceof Function) {

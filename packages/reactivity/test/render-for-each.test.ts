@@ -187,6 +187,14 @@ describe('render list', () => {
     const root: any[] = ['root'];
     const sandbox = await render(view, new JsonAutomaton(root));
 
+    expect(root).toStrictEqual([
+      'root',
+      {
+        double: 2,
+        triple: 3,
+      },
+    ]);
+
     await sandbox.update(values, [2]);
 
     expect(root).toStrictEqual([
@@ -230,7 +238,7 @@ describe('render list', () => {
     const sandbox = await render(view, new JsonAutomaton(root));
 
     expect(root).toStrictEqual([
-      'root', 
+      'root',
       {
         value: 1,
         double: 2,
