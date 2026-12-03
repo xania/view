@@ -52,7 +52,13 @@ export function* reconcile<T>(
     start < nextEnd &&
     regions[start].key === next[start]
   ) {
-    const operation = updateIfChanged(regions, next[start], start, offset);
+    const operation = updateIfChanged(
+      regions,
+      next[start],
+      start,
+      offset,
+      options.itemKey
+    );
     if (operation) yield operation;
     offset += regions[start].length;
     start++;
@@ -75,7 +81,8 @@ export function* reconcile<T>(
       regions,
       next[nextEnd],
       currentEnd,
-      endOffset
+      endOffset,
+      options.itemKey
     );
     if (operation) yield operation;
   }
@@ -86,17 +93,29 @@ export function* reconcile<T>(
     nextCounts.set(key, (nextCounts.get(key) ?? 0) + 1);
   }
 
+  // Reserve unmatched regions for new values before removing surplus regions.
+  const unmatched: Region<T>[] = [];
+  for (let i = currentEnd - 1; i >= start; i--) {
+    const region = regions[i];
+    const count = nextCounts.get(region.key) ?? 0;
+    if (count > 0) nextCounts.set(region.key, count - 1);
+    else unmatched.push(region);
+  }
+  const missing = Array.from(nextCounts.values()).reduce(
+    (sum, count) => sum + count,
+    0
+  );
+  const reusable = new Set(unmatched.slice(0, missing));
+  const surplus = new Set(unmatched.slice(missing));
+
   let activeEnd = currentEnd;
   for (let i = currentEnd - 1; i >= start; i--) {
     const { key, length } = regions[i];
     endOffset -= length;
-    const count = nextCounts.get(key) ?? 0;
-    if (count === 0) {
+    if (surplus.has(regions[i])) {
       regions.splice(i, 1);
       activeEnd--;
       yield { type: 'remove', key, length, index: i, offset: endOffset };
-    } else {
-      nextCounts.set(key, count - 1);
     }
   }
 
@@ -109,7 +128,13 @@ export function* reconcile<T>(
         : undefined;
 
     if (currentKey === key) {
-      const operation = updateIfChanged(regions, value, index, offset);
+      const operation = updateIfChanged(
+        regions,
+        value,
+        index,
+        offset,
+        options.itemKey
+      );
       if (operation) yield operation;
       offset += regions[index].length;
       continue;
@@ -122,7 +147,34 @@ export function* reconcile<T>(
       activeEnd,
       offset + (index < activeEnd ? regions[index].length : 0)
     );
-    if (from === -1) {
+    if (from === -1 && reusable.size > 0) {
+      let replacement = index;
+      let replacementOffset = offset;
+      while (replacement < activeEnd && !reusable.has(regions[replacement])) {
+        replacementOffset += regions[replacement].length;
+        replacement++;
+      }
+      const [region] = regions.splice(replacement, 1);
+      regions.splice(index, 0, region);
+      reusable.delete(region);
+      if (replacement !== index) {
+        yield {
+          type: 'move',
+          from: replacement,
+          to: index,
+          fromOffset: replacementOffset,
+          toOffset: offset,
+        };
+      }
+      const operation = updateIfChanged(
+        regions,
+        value,
+        index,
+        offset,
+        options.itemKey
+      );
+      if (operation) yield operation;
+    } else if (from === -1) {
       const region: Region<T> = {
         key,
         length: options.length,
@@ -135,7 +187,13 @@ export function* reconcile<T>(
       const [moved] = regions.splice(from, 1);
       regions.splice(index, 0, moved);
       yield { type: 'move', from, to: index, fromOffset, toOffset: offset };
-      const operation = updateIfChanged(regions, value, index, offset);
+      const operation = updateIfChanged(
+        regions,
+        value,
+        index,
+        offset,
+        options.itemKey
+      );
       if (operation) yield operation;
     }
     offset += regions[index].length;
@@ -146,11 +204,13 @@ function updateIfChanged<T>(
   current: Region<T>[],
   value: T,
   index: number,
-  offset: number
+  offset: number,
+  itemKey: symbol
 ): ReconcileOperation<T> | undefined {
   const key = current[index].key;
   if (key !== value) {
     current[index].key = value;
+    current[index][itemKey] = value;
     return { type: 'update', key, index, offset, value };
   }
 }

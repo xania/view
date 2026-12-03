@@ -23,6 +23,19 @@ describe('reconcile', () => {
 
   it.each([
     [[], ['a', 'b', 'c']],
+    [
+      ['a', 'b'],
+      ['e', 'a'],
+    ],
+    [
+      ['a', 'b', 'c'],
+      ['e', 'a', 'e'],
+    ],
+    [['a', 'b', 'c'], ['e']],
+    [
+      ['a', 'b'],
+      ['e', 'd', 'c'],
+    ],
     [['a', 'b', 'c'], []],
     [
       ['a', 'b', 'c', 'd'],
@@ -44,7 +57,8 @@ describe('reconcile', () => {
     const lengths: Record<string, number> = { a: 2, b: 0, c: 3, d: 1, e: 4 };
     const regions = prev.map((key) => ({ key, length: lengths[key] }));
     const target = prev.slice();
-    const current = regions.map((region) => ({ ...region }));
+    const current: { key: string; length: number; [key: symbol]: string }[] =
+      regions.map((region) => ({ ...region }));
     const offsetAt = (index: number) =>
       10 +
       current.slice(0, index).reduce((sum, region) => sum + region.length, 0);
@@ -65,7 +79,12 @@ describe('reconcile', () => {
           current.splice(operation.index, 0, {
             key: operation.value,
             length: 4,
+            [itemKey]: operation.value,
           });
+        } else if (operation.type === 'update') {
+          expect(operation.key).toBe(current[operation.index].key);
+          current[operation.index].key = operation.value;
+          current[operation.index][itemKey] = operation.value;
         } else if (operation.type === 'remove') {
           current.splice(operation.index, 1);
         }
@@ -78,13 +97,7 @@ describe('reconcile', () => {
     }
 
     expect(target).toEqual(next);
-    expect(regions).toEqual(
-      next.map((key) => ({
-        key,
-        length: prev.includes(key) ? lengths[key] : 4,
-        ...(prev.includes(key) ? {} : { [itemKey]: key }),
-      }))
-    );
+    expect(regions).toEqual(current);
   });
 
   it.each([0, 3])(
@@ -110,6 +123,20 @@ describe('reconcile', () => {
       expect(regions[1][itemKey]).toBe(key);
     }
   );
+
+  it('updates a replacement in place with its region length and offset', () => {
+    const regions = createRegions([1, 2, 3]);
+    regions[0].length = 2;
+    regions[1].length = 3;
+    const region = regions[1];
+    expect(
+      Array.from(
+        reconcile([1, 4, 3], regions, { length: 9, offset: 10, itemKey })
+      )
+    ).toEqual([{ type: 'update', key: 2, value: 4, index: 1, offset: 12 }]);
+    expect(regions[1]).toBe(region);
+    expect(region).toEqual({ key: 4, length: 3, [itemKey]: 4 });
+  });
 
   it('transforms primitive arrays with indexed operations', () => {
     const prev = [1, 2, 3, 4];

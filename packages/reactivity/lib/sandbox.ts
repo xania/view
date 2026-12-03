@@ -860,6 +860,7 @@ export class Sandbox {
               const region = reconcileRegions[index];
               region.key = value;
               exec.offset = updateOffset;
+              exec.values = region;
 
               break;
             } else if (next.value.type === 'remove') {

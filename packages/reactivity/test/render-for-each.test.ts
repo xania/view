@@ -204,6 +204,29 @@ describe('render list', () => {
     expect(root[3]).toBe(second);
   });
 
+  it('updates an existing foreach item without recreating its output', async () => {
+    const values = useState([1, 2, 3]);
+    const view = ForEach(values, (item) => ({
+      value: item,
+      double: item.map((value) => value * 2),
+    }));
+    const root: any[] = ['root'];
+    const sandbox = await render(view, new JsonAutomaton(root));
+    const [first, second, third] = root.slice(1);
+
+    await sandbox.update(values, [1, 4, 3]);
+
+    expect(root).toStrictEqual([
+      'root',
+      { value: 1, double: 2 },
+      { value: 4, double: 8 },
+      { value: 3, double: 6 },
+    ]);
+    expect(root[1]).toBe(first);
+    expect(root[2]).toBe(second);
+    expect(root[3]).toBe(third);
+  });
+
   it('updates foreach sibling mappings from the same item state', async () => {
     const values = useState([1]);
     const view = ForEach(values, (v) => ({
