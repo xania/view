@@ -864,13 +864,18 @@ export class Sandbox {
               break;
             } else if (next.value.type === 'remove') {
               const { offset: removeOffset, length: regionLength } = next.value;
-
               exec.currentOutput.splice(removeOffset, regionLength);
             } else if (next.value.type === 'move') {
-              const { from, to } = next.value;
-              const region = reconcileRegions[from];
-              reconcileRegions.splice(from, 1);
-              reconcileRegions.splice(to, 0, region);
+              const { from, to, fromOffset, toOffset } = next.value;
+
+              const region = reconcileRegions[to];
+
+              const items = exec.currentOutput.splice(
+                fromOffset,
+                region.length
+              );
+
+              exec.currentOutput.splice(toOffset, 0, ...items);
             }
           }
 

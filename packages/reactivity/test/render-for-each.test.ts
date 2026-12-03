@@ -177,6 +177,33 @@ describe('render list', () => {
     expect(root).toStrictEqual(['root', '-', '-', '-']);
   });
 
+  it('moves existing foreach output without recreating items', async () => {
+    const values = useState([1, 2, 3]);
+    const view = ForEach(values, (item) => ({ value: item }));
+    const root: any[] = ['root'];
+    const sandbox = await render(view, new JsonAutomaton(root));
+
+    expect(root).toStrictEqual([
+      'root',
+      { value: 1 },
+      { value: 2 },
+      { value: 3 },
+    ]);
+    const [first, second, third] = root.slice(1);
+
+    await sandbox.update(values, [3, 1, 2]);
+
+    expect(root).toStrictEqual([
+      'root',
+      { value: 3 },
+      { value: 1 },
+      { value: 2 },
+    ]);
+    expect(root[1]).toBe(third);
+    expect(root[2]).toBe(first);
+    expect(root[3]).toBe(second);
+  });
+
   it('updates foreach sibling mappings from the same item state', async () => {
     const values = useState([1]);
     const view = ForEach(values, (v) => ({
