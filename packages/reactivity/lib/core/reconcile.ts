@@ -37,11 +37,12 @@ interface Region<K> {
   length: number;
 }
 
-export function* reconcile<T>(
+export function reconcile<T>(
   next: readonly T[],
   regions: Region<T>[],
   options: { offset: number; length: number; itemKey: symbol }
-): Generator<ReconcileOperation<T>, void> {
+): ReconcileOperation<T>[] {
+  const operations: ReconcileOperation<T>[] = [];
   let start = 0;
   let offset = options.offset;
   let currentEnd = regions.length;
@@ -59,7 +60,7 @@ export function* reconcile<T>(
       offset,
       options.itemKey
     );
-    if (operation) yield operation;
+    if (operation) operations.push(operation);
     offset += regions[start].length;
     start++;
   }
@@ -84,7 +85,7 @@ export function* reconcile<T>(
       endOffset,
       options.itemKey
     );
-    if (operation) yield operation;
+    if (operation) operations.push(operation);
   }
 
   const nextCounts = new Map<T, number>();
@@ -115,7 +116,13 @@ export function* reconcile<T>(
     if (surplus.has(regions[i])) {
       regions.splice(i, 1);
       activeEnd--;
-      yield { type: 'remove', key, length, index: i, offset: endOffset };
+      operations.push({
+        type: 'remove',
+        key,
+        length,
+        index: i,
+        offset: endOffset,
+      });
     }
   }
 
@@ -135,7 +142,7 @@ export function* reconcile<T>(
         offset,
         options.itemKey
       );
-      if (operation) yield operation;
+      if (operation) operations.push(operation);
       offset += regions[index].length;
       continue;
     }
@@ -158,13 +165,13 @@ export function* reconcile<T>(
       regions.splice(index, 0, region);
       reusable.delete(region);
       if (replacement !== index) {
-        yield {
+        operations.push({
           type: 'move',
           from: replacement,
           to: index,
           fromOffset: replacementOffset,
           toOffset: offset,
-        };
+        });
       }
       const operation = updateIfChanged(
         regions,
@@ -173,7 +180,7 @@ export function* reconcile<T>(
         offset,
         options.itemKey
       );
-      if (operation) yield operation;
+      if (operation) operations.push(operation);
     } else if (from === -1) {
       const region: Region<T> = {
         key,
@@ -182,11 +189,17 @@ export function* reconcile<T>(
       };
       regions.splice(index, 0, region);
       activeEnd++;
-      yield { type: 'insert', index, offset, value };
+      operations.push({ type: 'insert', index, offset, value });
     } else {
       const [moved] = regions.splice(from, 1);
       regions.splice(index, 0, moved);
-      yield { type: 'move', from, to: index, fromOffset, toOffset: offset };
+      operations.push({
+        type: 'move',
+        from,
+        to: index,
+        fromOffset,
+        toOffset: offset,
+      });
       const operation = updateIfChanged(
         regions,
         value,
@@ -194,10 +207,11 @@ export function* reconcile<T>(
         offset,
         options.itemKey
       );
-      if (operation) yield operation;
+      if (operation) operations.push(operation);
     }
     offset += regions[index].length;
   }
+  return operations;
 }
 
 function updateIfChanged<T>(

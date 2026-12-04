@@ -170,4 +170,26 @@ describe('render children', () => {
       click: command,
     });
   });
+
+  it('renders conditional children in array and updates visibility', async () => {
+    const visible = useState(true);
+    const view = [1, If(visible, 2), 3];
+    const root: any[] = [];
+    const sandbox = await render(view, new JsonAutomaton(root));
+
+    expect(root).toEqual([1, 2, 3]);
+
+    sandbox.update(visible, false);
+
+    expect(root).toEqual([1, 3]);
+
+    sandbox.update(visible, true);
+
+    expect(root).toEqual([
+      {
+        type: 'object as container',
+        [children]: [1, 2, 3],
+      },
+    ]);
+  });
 });

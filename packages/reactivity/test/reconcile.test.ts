@@ -186,30 +186,23 @@ describe('reconcile', () => {
     expect(regions.map((region) => region.key)).toEqual(next);
   });
 
-  it('returns one operation at a time', () => {
-    const regions = createRegions<number>();
-    const operations = reconcile([1, 2], regions, {
-      length: 1,
-      offset: 0,
+  it('updates all regions before returning an operations array', () => {
+    const regions = createRegions([1, 2, 3]);
+    const moved = regions[2];
+    const next = [3, 4, 5, 6];
+    const operations = reconcile(next, regions, {
+      length: 2,
+      offset: 10,
       itemKey,
     });
 
-    expect(operations.next().value).toEqual({
-      type: 'insert',
-      index: 0,
-      offset: 0,
-      value: 1,
-    });
-    expect(regions.map((region) => region.key)).toEqual([1]);
-
-    expect(operations.next().value).toEqual({
-      type: 'insert',
-      index: 1,
-      offset: 1,
-      value: 2,
-    });
-    expect(regions.map((region) => region.key)).toEqual([1, 2]);
-    expect(operations.next()).toEqual({ value: undefined, done: true });
+    expect(Array.isArray(operations)).toBe(true);
+    expect(regions.map((region) => region.key)).toEqual(next);
+    expect(regions[0]).toBe(moved);
+    expect(regions[3]).toEqual({ key: 6, length: 2, [itemKey]: 6 });
+    const target = [1, 2, 3];
+    applyOperations(target, operations);
+    expect(target).toEqual(next);
   });
 
   it('includes the removed region key by identity', () => {
@@ -221,35 +214,20 @@ describe('reconcile', () => {
     ).toEqual([{ type: 'remove', key, length: 3, index: 0, offset: 0 }]);
   });
 
-  it('includes the region key before an update replaces it', () => {
-    const regions = createRegions([1, 2]);
-    const operations = reconcile([2, 1], regions, {
+  it('includes the previous region key in an eager update', () => {
+    const regions = createRegions([1]);
+    const operations = reconcile([2], regions, {
       length: 1,
       offset: 0,
       itemKey,
     });
-
-    expect(operations.next().value).toEqual({
-      type: 'move',
-      from: 1,
-      to: 0,
-      fromOffset: 1,
-      toOffset: 0,
-    });
-    // A caller can change the moved region while the generator is suspended.
-    regions[0].key = 3;
-    expect(operations.next().value).toEqual({
-      type: 'update',
-      key: 3,
-      index: 0,
-      offset: 0,
-      value: 2,
-    });
     expect(regions[0].key).toBe(2);
-    expect(operations.next().done).toBe(true);
+    expect(operations).toEqual([
+      { type: 'update', key: 1, index: 0, offset: 0, value: 2 },
+    ]);
   });
 
-  it('continues reconciling from its internal state', () => {
+  it('returns operations that can be applied after regions are fully updated', () => {
     const regions = createRegions([1, 2, 3]);
     const target = [1, 2, 3];
     const next = [3, 1, 4];
@@ -275,7 +253,7 @@ function createRegions<T>(values: T[] = []) {
 
 function applyOperations<T>(
   target: T[],
-  operations: Generator<ReconcileOperation<T>, void>
+  operations: readonly ReconcileOperation<T>[]
 ) {
   for (const operation of operations) {
     applyOperation(target, operation);

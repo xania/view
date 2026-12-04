@@ -50,31 +50,37 @@ describe('render all features', () => {
         If(visible, {
           [type]: 'board',
           label: 'Rows',
-          [children]: ForEach(rows, (row) => ({
-            [type]: 'row',
-            id: row.map((current) => current.id),
-            title: row.map((current) =>
-              Promise.resolve(current.title.toUpperCase())
-            ),
-            count,
-            commentCount: row.map((current) => current.comments.length),
-            [children]: [
-              'row-start',
-              If(detailsVisible, {
-                [type]: 'details',
-                label: 'Comments',
-                [children]: ForEach(
-                  row.map((current) => current.comments),
-                  (comment) => ({
-                    [type]: 'comment',
-                    text: comment.map((current) => Promise.resolve(current)),
-                    decorated: comment.map((current) => `#${current}`),
-                  })
-                ),
-              }),
-              'row-end',
-            ],
-          })),
+          [children]: [
+            ForEach(rows, (row) => ({
+              [type]: 'row',
+              id: row.map((current) => current.id),
+              title: row.map((current) =>
+                Promise.resolve(current.title.toUpperCase())
+              ),
+              count,
+              commentCount: row.map((current) => current.comments.length),
+              [children]: [
+                'row-start',
+                If(detailsVisible, {
+                  [type]: 'details',
+                  label: 'Comments',
+                  [children]: [
+                    ForEach(
+                      row.map((current) => current.comments),
+                      (comment) => ({
+                        [type]: 'comment',
+                        text: comment.map((current) =>
+                          Promise.resolve(current)
+                        ),
+                        decorated: comment.map((current) => `#${current}`),
+                      })
+                    ),
+                  ],
+                }),
+                'row-end',
+              ],
+            })),
+          ],
         }),
         undefined,
         'after',

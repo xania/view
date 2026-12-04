@@ -433,108 +433,6 @@ export class Sandbox {
     this.automaton.currentTarget = parentTarget;
   }
 
-  // registerReconciler<T>(
-  //   list: Lense<T[]>,
-  //   tpl: AutomatonTemplate,
-  //   item?: ItemState<T>
-  // ) {
-  //   const { currentTarget } = this.automaton;
-
-  //   const offset = tpl.offset;
-  //   tpl.itemKey ??= item?.key;
-
-  //   currentTarget.patches ??= new Map();
-
-  //   const listRoot = resolveRootState(list);
-
-  //   if (tpl.patches) {
-  //     if (!item || !tpl.patches.has(item)) {
-  //       const program = appendStateRead(list, []);
-  //       program.push(
-  //         {
-  //           type: InstructionEnum.PushArrayFragment,
-  //           offset,
-  //         },
-  //         {
-  //           type: InstructionEnum.Reconcile,
-  //           tpl,
-  //           key: Symbol(),
-  //           break: 2 + (currentTarget.init?.length ?? 0),
-  //         }
-  //       );
-
-  //       if (currentTarget.init && currentTarget.init.length > 0) {
-  //         program.push(...currentTarget.init);
-  //       }
-
-  //       program.push(
-  //         { type: InstructionEnum.PopOutput },
-  //         {
-  //           type: InstructionEnum.Jump,
-  //           steps: -3 - (currentTarget.init?.length ?? 0),
-  //         }
-  //       );
-
-  //       appendOrSetProgram(currentTarget, listRoot, program);
-  //     }
-
-  //     for (const [state, stateProgram] of tpl.patches) {
-  //       if (state === item) {
-  //         const itemProgram = stateProgram;
-
-  //         const program = appendStateRead(list, []);
-  //         program.push(
-  //           {
-  //             type: InstructionEnum.PushArrayFragment,
-  //             offset,
-  //           },
-  //           {
-  //             type: InstructionEnum.Reconcile,
-  //             tpl,
-  //             key: Symbol(),
-  //             break: 2 + itemProgram.length,
-  //           }
-  //         );
-
-  //         program.push(
-  //           ...itemProgram,
-  //           { type: InstructionEnum.PopOutput },
-  //           {
-  //             type: InstructionEnum.Jump,
-  //             steps: -itemProgram.length - 3,
-  //           }
-  //         );
-
-  //         appendOrSetProgram(currentTarget, listRoot, program);
-  //       } else {
-  //         currentTarget.patches ??= new Map();
-
-  //         let parentProgram = currentTarget.patches.get(state);
-
-  //         if (!parentProgram) {
-  //           parentProgram = [];
-  //           currentTarget.patches.set(state, parentProgram);
-  //         }
-
-  //         const itemProgram = concatOptimized([], stateProgram);
-
-  //         parentProgram.push({
-  //           type: InstructionEnum.Enumerate,
-  //           tpl,
-  //           key: Symbol(),
-  //           break: itemProgram.length + 1,
-  //           fragmentIdx: -1,
-  //         });
-
-  //         parentProgram.push(...itemProgram, {
-  //           type: InstructionEnum.Jump,
-  //           steps: -itemProgram.length - 2,
-  //         });
-  //       }
-  //     }
-  //   }
-  // }
-
   update<T>(state: State<T>, newValue: Value<T>) {
     const { rootValues } = this;
     const oldValue = rootValues[state.key];
@@ -645,14 +543,17 @@ export class Sandbox {
             exec.currentOutput[property] = currentValue;
           }
           break;
+
         case InstructionEnum.UpdateChild:
           const { index: childIdx } = instruction;
           const childrenList = exec.currentOutput[children];
           childrenList[childIdx] = currentValue;
           break;
+
         case InstructionEnum.Jump:
           instructionIdx += instruction.steps;
           break;
+
         case InstructionEnum.IfVisible:
           if (!instruction.node.visible) {
             instructionIdx += instruction.steps;
@@ -744,6 +645,11 @@ export class Sandbox {
         case InstructionEnum.Iterate:
           let { regions, offset, key: regionKey } = instruction;
 
+          if (regions.length === 0) {
+            instructionIdx += instruction.break;
+            break;
+          }
+
           const previousRegionIdx: number | undefined = exec.memory[regionKey];
           if (previousRegionIdx === undefined) {
             // init
@@ -770,87 +676,43 @@ export class Sandbox {
 
           break;
 
-        case InstructionEnum.Enumerate:
-          {
-            const { regions, items, offset, itemKey } = instruction.tpl;
-
-            if (instruction.fragmentIdx < 0) {
-              // init
-              exec.valuesStack.push(exec.values);
-              instruction.fragmentIdx = 0;
-
-              if (exec.currentOutput instanceof Array) {
-                instruction.fragment = new ArrayFragment(
-                  exec.currentOutput,
-                  offset
-                );
-              } else if (exec.currentOutput instanceof ArrayFragment) {
-                instruction.fragment = new ArrayFragment(
-                  exec.currentOutput.output,
-                  exec.currentOutput.offset + offset
-                );
-              } else {
-                instruction.fragment = new ArrayFragment(
-                  exec.currentOutput[children],
-                  offset
-                );
-              }
-              pushToStack(exec, instruction.fragment);
-            } else {
-              instruction.fragmentIdx++;
-              instruction.fragment!.offset += items.length;
-            }
-
-            const { fragmentIdx } = instruction;
-
-            if (fragmentIdx >= regions.length) {
-              // finalize
-              instructionIdx += instruction.break;
-              exec.values = exec.valuesStack.pop();
-              instruction.fragmentIdx = -1;
-              popFromStack(exec);
-            } else {
-              exec.values = regions[fragmentIdx];
-
-              if (itemKey) {
-                exec.values[itemKey] = items[fragmentIdx];
-              }
-            }
-          }
-          break;
-
         case InstructionEnum.Reconcile:
           const { key: reconcileKey, regions: reconcileRegions } = instruction;
 
           const { currentTarget } = this.automaton;
           if (currentTarget.type !== AutomatonTargetEnum.Array) {
             throw Error(
-              ' Reconcile instruction can only be executed on an array target'
+              ' Reconcile instruction can only be executed on an array target, found ' +
+                currentTarget.type
             );
           }
 
-          const operations: Generator<ReconcileOperation, void> = (memory[
-            reconcileKey
-          ] ??= (() => {
+          const reconciliation: {
+            operations: ReconcileOperation[];
+            index: number;
+          } = (memory[reconcileKey] ??= (() => {
             exec.valuesStack.push(exec.values);
-            return reconcile(currentValue, reconcileRegions, {
-              length: instruction.template.length,
-              offset: exec.offset ?? 0,
-              itemKey: instruction.itemKey,
-            });
+            return {
+              index: 0,
+              operations: reconcile(currentValue, reconcileRegions, {
+                length: instruction.template.length,
+                offset: exec.offset ?? 0,
+                itemKey: instruction.itemKey,
+              }),
+            };
           })());
 
           while (true) {
-            const next = operations.next();
-            if (next.done) {
+            const operation = reconciliation.operations[reconciliation.index++];
+            if (!operation) {
               memory[reconcileKey] = null;
               instructionIdx += instruction.break;
               exec.values = exec.valuesStack.pop();
               break;
             }
 
-            if (next.value.type === 'insert') {
-              const { value, index, offset: insertOffset } = next.value;
+            if (operation.type === 'insert') {
+              const { value, index, offset: insertOffset } = operation;
               const clone = instruction.template.map(cloneTemplateItem);
               const region = reconcileRegions[index];
 
@@ -859,19 +721,19 @@ export class Sandbox {
               exec.values = region;
 
               break;
-            } else if (next.value.type === 'update') {
-              const { value, index, offset: updateOffset } = next.value;
+            } else if (operation.type === 'update') {
+              const { value, index, offset: updateOffset } = operation;
               const region = reconcileRegions[index];
               region.key = value;
               exec.offset = updateOffset;
               exec.values = region;
 
               break;
-            } else if (next.value.type === 'remove') {
-              const { offset: removeOffset, length: regionLength } = next.value;
+            } else if (operation.type === 'remove') {
+              const { offset: removeOffset, length: regionLength } = operation;
               exec.currentOutput.splice(removeOffset, regionLength);
-            } else if (next.value.type === 'move') {
-              const { from, to, fromOffset, toOffset } = next.value;
+            } else if (operation.type === 'move') {
+              const { from, to, fromOffset, toOffset } = operation;
 
               const region = reconcileRegions[to];
 
@@ -886,72 +748,6 @@ export class Sandbox {
 
           break;
 
-        // const { tpl, key } = instruction;
-
-        // if (!memory) {
-        //   exec.memory = memory = {};
-        // }
-
-        // let operations: Generator<ReconcileOperation, void> = memory[key];
-
-        // if (!operations) {
-        //   operations = reconcile(currentValue, tpl);
-        //   memory[key] = operations;
-        // }
-
-        // while (true) {
-        //   var next = operations.next();
-
-        //   if (next.done) {
-        //     delete memory[key];
-        //     popFromStack(exec);
-        //     instructionIdx += instruction.break;
-        //     break;
-        //   }
-
-        //   if (next.value.type === 'insert') {
-        //     const { value, index } = next.value;
-
-        //     const clone = tpl.items.map(cloneTemplateItem);
-        //     const region = tpl.createRegion(value);
-        //     tpl.regions.splice(index, 0, region);
-
-        //     insertRegionOutput(exec.currentOutput, tpl, index, clone);
-        //     pushRegionOutput(exec, tpl, index);
-        //     exec.values = region;
-        //     break;
-        //   }
-
-        //   if (next.value.type === 'update') {
-        //     const { value, index } = next.value;
-
-        //     const region = tpl.regions[index];
-        //     region.key = value;
-
-        //     if (tpl.itemKey) {
-        //       region[tpl.itemKey] = value;
-        //     }
-
-        //     pushRegionOutput(exec, tpl, index);
-        //     exec.values = region;
-        //     break;
-        //   }
-
-        //   if (next.value.type === 'remove') {
-        //     removeRegionOutput(exec.currentOutput, tpl, next.value.index);
-        //     continue;
-        //   }
-
-        //   if (next.value.type === 'move') {
-        //     moveRegionOutput(
-        //       exec.currentOutput,
-        //       tpl,
-        //       next.value.from,
-        //       next.value.to
-        //     );
-        //     continue;
-        //   }
-        // }
         case InstructionEnum.AttachEvent:
           exec.currentOutput[events] = exec.currentOutput[events] || {};
           exec.currentOutput[events][instruction.event.name] =
@@ -970,8 +766,6 @@ export class Sandbox {
         });
       }
     }
-
-    // exec.instructionIdx = program.length;
   }
 }
 
