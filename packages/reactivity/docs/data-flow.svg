@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="690" viewBox="0 0 720 690" role="img" aria-labelledby="title desc">
+  <title id="title">Reactivity: server rendering and sandbox execution</title>
+  <desc id="desc">Only server-side render sees the view declaration. It produces static build and patch instructions for a sandbox that can potentially run anywhere with a proxy around it. The sandbox builds initial output. Captured events lead to data changes, patch execution, and consistent output. Updates do not dispatch back to the view declaration.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--muted-foreground, #64748b)"/>
+    </marker>
+    <style>
+      text { font-family:var(--font-sans, sans-serif); font-size:16px; fill:var(--foreground, #172033); }
+      .heading { font-weight:500; letter-spacing:1px; }
+      .note { font-size:14px; fill:var(--muted-foreground, #526174); }
+      .zone { fill:var(--card, #f6f8fb); stroke:var(--border, #cbd5e1); stroke-width:1; }
+      .node { fill:var(--background, #fff); stroke:var(--border, #cbd5e1); stroke-width:1; }
+      .link { fill:none; stroke:var(--muted-foreground, #64748b); stroke-width:1.5; marker-end:url(#arrow); }
+      .rule { stroke:var(--border, #cbd5e1); stroke-width:1; }
+    </style>
+  </defs>
+
+  <rect class="zone" x="16" y="16" width="688" height="164" rx="12"/>
+  <text class="heading" x="40" y="48">SERVER</text>
+  <text class="note" x="40" y="71">Declaration and rendering</text>
+  <rect class="node" x="54" y="94" width="250" height="62" rx="8"/>
+  <text x="179" y="119" text-anchor="middle">View declaration</text>
+  <text class="note" x="179" y="141" text-anchor="middle">Lives only on the server</text>
+  <path class="link" d="M 304 125 H 414"/>
+  <rect class="node" x="416" y="94" width="250" height="62" rx="8"/>
+  <text x="541" y="119" text-anchor="middle">render</text>
+  <text class="note" x="541" y="141" text-anchor="middle">Only render sees the declaration</text>
+
+  <path class="link" d="M 541 180 V 212"/>
+  <text x="360" y="238" text-anchor="middle">Static build instructions + patch instructions</text>
+  <path class="link" d="M 360 252 V 286"/>
+
+  <rect class="zone" x="16" y="290" width="688" height="380" rx="12"/>
+  <text class="heading" x="40" y="323">SANDBOX</text>
+  <text class="note" x="40" y="346">Potentially anywhere, with a proxy around it</text>
+  <rect class="node" x="54" y="369" width="250" height="48" rx="8"/>
+  <text x="179" y="399" text-anchor="middle">Execute build instructions</text>
+  <path class="link" d="M 304 393 H 414"/>
+  <rect class="node" x="416" y="369" width="250" height="48" rx="8"/>
+  <text x="541" y="399" text-anchor="middle">Initial output</text>
+
+  <line class="rule" x1="40" y1="440" x2="680" y2="440"/>
+  <text class="note" x="360" y="466" text-anchor="middle">ONGOING EXECUTION</text>
+  <rect class="node" x="54" y="485" width="250" height="46" rx="8"/>
+  <text x="179" y="514" text-anchor="middle">Captured event</text>
+  <path class="link" d="M 304 508 H 414"/>
+  <rect class="node" x="416" y="485" width="250" height="46" rx="8"/>
+  <text x="541" y="514" text-anchor="middle">Data changes</text>
+  <path class="link" d="M 541 531 V 567"/>
+  <rect class="node" x="416" y="569" width="250" height="46" rx="8"/>
+  <text x="541" y="598" text-anchor="middle">Execute patches</text>
+  <path class="link" d="M 416 592 H 306"/>
+  <rect class="node" x="54" y="569" width="250" height="46" rx="8"/>
+  <text x="179" y="598" text-anchor="middle">Consistent output</text>
+  <path class="link" d="M 179 569 V 533"/>
+  <text class="note" x="360" y="649" text-anchor="middle">Updates do not dispatch back to the view declaration</text>
+</svg>

@@ -1,0 +1,45 @@
+<style>
+#reactivity-flow { color:var(--foreground); font-family:var(--font-sans); display:grid; gap:16px; }
+#reactivity-flow .zone { padding:16px; background:var(--card); color:var(--card-foreground); border-radius:var(--radius); }
+#reactivity-flow h2 { font-size:inherit; font-weight:500; margin:0 0 16px; }
+#reactivity-flow .row { display:flex; align-items:center; justify-content:center; gap:16px; flex-wrap:wrap; }
+#reactivity-flow .node { padding:12px 16px; border:1px solid var(--border); border-radius:var(--radius); text-align:center; }
+#reactivity-flow .detail { display:block; margin-top:4px; color:var(--muted-foreground); }
+#reactivity-flow .transfer { text-align:center; display:grid; gap:4px; }
+#reactivity-flow .arrow { color:var(--muted-foreground); text-align:center; }
+#reactivity-flow .runtime { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:12px; margin-top:16px; }
+#reactivity-flow .full { grid-column:1 / -1; text-align:center; }
+#reactivity-flow .separator { border-top:1px solid var(--border); padding-top:16px; margin-top:16px; text-align:center; }
+@media(max-width:440px) { #reactivity-flow .row { flex-direction:column; gap:8px; } #reactivity-flow .row .arrow { transform:rotate(90deg); } }
+</style>
+<div id="reactivity-flow" role="img" aria-label="Intended data flow. On the server, render reads the view declaration and produces static build and patch instructions. A sandbox, potentially running anywhere behind a proxy, builds output and captures events. Events lead to data changes, patch execution, and updated output. Updates do not return to the view declaration.">
+  <section class="zone">
+    <h2>SERVER · declaration &amp; rendering</h2>
+    <div class="row">
+      <div class="node">View declaration<span class="detail">Lives only on the server</span></div>
+      <div class="arrow">→</div>
+      <div class="node">render<span class="detail">Only render sees the declaration</span></div>
+    </div>
+  </section>
+  <div class="transfer">
+    <div class="arrow">↓</div>
+    <div>Static build instructions + patch instructions</div>
+    <div class="arrow">↓</div>
+  </div>
+  <section class="zone">
+    <h2>SANDBOX · potentially anywhere, with a proxy around it</h2>
+    <div class="row">
+      <div class="node">Execute build instructions</div>
+      <div class="arrow">→</div>
+      <div class="node">Initial output</div>
+    </div>
+    <div class="separator">Ongoing execution</div>
+    <div class="runtime">
+      <div class="node">Captured event</div><div class="arrow">→</div><div class="node">Data changes</div>
+      <div class="arrow">↑</div><div></div><div class="arrow">↓</div>
+      <div class="node">Consistent output</div><div class="arrow">←</div><div class="node">Execute patches</div>
+      <div class="full detail">Output remains consistent with changing data</div>
+    </div>
+    <div class="separator">Updates do not dispatch back to the view declaration</div>
+  </section>
+</div>

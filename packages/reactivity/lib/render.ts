@@ -1,8 +1,14 @@
 import { Automaton, popScope as popTarget } from './automaton';
 import { Conditional } from './core/if';
-import { ForEachBody, ForEachComponent, Iterator } from './core/for';
-import { ExecuteState, Sandbox } from './sandbox';
-import { isLense, ItemState, Lense, RootScope, Scope, State } from './state';
+import { ForEachComponent } from './core/for';
+import { Sandbox } from './sandbox';
+import {
+  isLense,
+  ItemState,
+  resolveRootState,
+  RootScope,
+  State,
+} from './state';
 import {
   events as objectEvents,
   type as objectType,
@@ -90,16 +96,15 @@ export function traverse(
     } else if (curr.constructor === ForEachComponent) {
       const { body, initial, expr: list } = curr;
 
+      if (initial) {
+        renderState.viewStack.push(new InitializeState(resolveRootState(list)));
+      }
+
       renderState.viewStack.push(popTarget);
 
       const iterScope = sandbox.automaton.currentTarget.scope;
       const iterState = new ItemState<any>(iterScope, list);
       sandbox.pushIterator(list, iterState);
-
-
-      if (initial) {
-        renderState.viewStack.push(() => sandbox.pushItems(initial, iterState));
-      }
 
       if (body instanceof Function) {
         renderState.viewStack.push(body(iterState));
@@ -141,13 +146,9 @@ export function traverse(
 
       sandbox.appendValue(curr, initial);
     } else if (curr instanceof InitializeState) {
-      const { initial } = curr.expr;
-      if (initial instanceof Promise) {
-        return initial
-          .then((res) => sandbox.update(curr.expr, res))
-          .then((_) => traverse(sandbox, renderState, options));
-      } else {
-        sandbox.update(curr.expr, initial);
+      const result = sandbox.update(curr.expr, curr.expr.initial, true);
+      if (result instanceof Promise) {
+        return result.then(() => traverse(sandbox, renderState, options));
       }
     } else if (curr === popTarget) {
       sandbox.popTarget();

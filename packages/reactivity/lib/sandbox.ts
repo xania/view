@@ -433,7 +433,11 @@ export class Sandbox {
     this.automaton.currentTarget = parentTarget;
   }
 
-  update<T>(state: State<T>, newValue: Value<T>) {
+  update<T>(
+    state: State<T>,
+    newValue: Value<T>,
+    initialize: boolean = false
+  ): void | Promise<void> {
     const { rootValues } = this;
     const oldValue = rootValues[state.key];
     const patches = this.automaton.currentTarget.patches;
@@ -442,7 +446,7 @@ export class Sandbox {
     const program = patches.get(state);
     if (!program) return;
 
-    if (oldValue === newValue) {
+    if (!initialize && oldValue === newValue) {
       return;
     }
 
