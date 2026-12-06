@@ -362,6 +362,7 @@ export class Sandbox {
       }
 
       const listPatchProgram = parentPatches.get(listRootState)!;
+      appendStateRead(currentTarget.list, listPatchProgram);
       listPatchProgram.push(
         ...currentTarget.traversal,
         {

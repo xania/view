@@ -14,12 +14,6 @@ import {
   type as objectType,
   children as objectChildren,
 } from './json-automaton';
-import {
-  AutomatonObject,
-  AutomatonTargetEnum,
-  AutomatonTemplate,
-  cloneTemplateItem,
-} from './target';
 
 export interface RenderOption {
   expand(renderState: RenderState, view: any): boolean;
