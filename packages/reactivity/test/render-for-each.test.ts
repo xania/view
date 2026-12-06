@@ -131,6 +131,36 @@ describe('render list', () => {
     expect(root).toStrictEqual(['root', [456, 456, 45, 45]]);
   });
 
+  it('streams the left list before a pending sibling and patches the right list after the left grows', async () => {
+    const left = useState(['a']);
+    const right = useState(['b']);
+    let resolveSeparator!: (value: string) => void;
+    const separator = new Promise<string>((resolve) => {
+      resolveSeparator = resolve;
+    });
+    const root: any[] = [];
+    const rendering = render(
+      [
+        ForEach(left, (item) => item),
+        separator,
+        ForEach(right, (item) => item),
+        'end',
+      ],
+      new JsonAutomaton(root)
+    );
+
+    expect(root).toStrictEqual([['a']]);
+
+    resolveSeparator('|');
+    const sandbox = await rendering;
+    expect(root).toStrictEqual([['a', '|', 'b', 'end']]);
+
+    await sandbox.update(left, ['a', 'c']);
+    await sandbox.update(right, ['updated']);
+
+    expect(root).toStrictEqual([['a', 'c', '|', 'updated', 'end']]);
+  });
+
   it('nested foreach basic', () => {
     // prepare view
     var values = useState([1, 2]);

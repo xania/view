@@ -91,7 +91,9 @@ export function traverse(
       const { body, initial, expr: list } = curr;
 
       if (initial) {
-        renderState.viewStack.push(new InitializeState(resolveRootState(list)));
+        renderState.viewStack.push(
+          new InitializeState(resolveRootState(list), initial)
+        );
       }
 
       renderState.viewStack.push(popTarget);
@@ -140,7 +142,11 @@ export function traverse(
 
       sandbox.appendValue(curr, initial);
     } else if (curr instanceof InitializeState) {
-      const result = sandbox.update(curr.expr, curr.expr.initial, true);
+      const result = sandbox.update(
+        curr.expr,
+        curr.initial ?? curr.expr.initial,
+        true
+      );
       if (result instanceof Promise) {
         return result.then(() => traverse(sandbox, renderState, options));
       }
@@ -197,7 +203,10 @@ export function traverse(
   }
 }
 class InitializeState {
-  constructor(public expr: State<any>) {}
+  constructor(
+    public expr: State<any>,
+    public initial?: any
+  ) {}
 }
 
 class SelectProperty {

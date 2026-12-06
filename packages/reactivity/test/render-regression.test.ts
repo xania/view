@@ -6,6 +6,18 @@ import { render } from '../lib/render';
 import { useState } from '../lib/state';
 
 describe('render regression', () => {
+  it('keeps nested list regions separate per parent', () => {
+    const items = useState([['a'], ['b']]);
+    const root: any[] = [];
+
+    render(
+      ForEach(items, (item) => [ForEach(item, (value) => ({ text: value }))]),
+      new JsonAutomaton(root)
+    );
+
+    expect(root).toStrictEqual([[{ text: 'a' }], [{ text: 'b' }]]);
+  });
+
   it('renders a derived sync state', () => {
     // prepare view
     const view = ['state: ', useState(2).map((x) => x * 3)];

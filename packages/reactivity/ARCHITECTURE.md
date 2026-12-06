@@ -12,6 +12,28 @@ Rendering produces instructions for the sandbox: instructions to build the stati
 output structure, and patch instructions to keep that output consistent with
 changing data.
 
+**The render phase derives the program from the view declaration alone.**
+For a given view structure, static analysis produces the same templates,
+bindings, and build and patch instructions for any input data. Executing those
+instructions against the input data determines the live output, including which
+conditional bodies are visible and which items appear in a list.
+
+### Streaming in declaration order
+
+Rendering exposes each ready prefix of the view as traversal proceeds. If a
+`ForEach` is followed by a pending promise, its initial items must already be
+visible while the promise is pending. Traversal can resume with the remaining
+siblings when the promise resolves.
+
+**An iterator's initial offset is its position in the output when no dynamic
+data is present.** Earlier iterators contribute zero items to this calculation,
+even if they have already emitted items during streaming. For example,
+with two lists separated by one literal, the second list has template offset
+`1`. Its live output index is `1` plus the current output width of the first
+list. Patches must reach the second list even after the first grows or shrinks.
+The [streaming sibling-list test](./test/render-for-each.test.ts) exercises this
+with a separator that resolves after the first list is visible.
+
 ### Sandbox: construction and ongoing execution
 
 The sandbox receives and executes the build and patch instructions. Events
@@ -41,6 +63,12 @@ The implementation currently renders initial output through an `Automaton` while
 assembling patch programs. `Sandbox` executes updates using those programs. The
 in-process API and its live objects/functions do not by themselves establish a
 complete remotely executable build/patch protocol.
+
+Iterator regions belong to each concrete output container. Reusing a nested list
+program for another parent item must not reuse the first item's regions. When
+cloning a template with already initialized nested lists, the sandbox also copies
+their region records so each clone can update independently. Reconciliation,
+sibling offsets, and iteration use the regions for the current output container.
 
 Treat the intended separation above as design direction and inspect the code for
 what is implemented. Experimental tests and unfinished branches are not additional

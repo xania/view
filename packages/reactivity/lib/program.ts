@@ -46,7 +46,7 @@ export interface ReconcileInstruction {
 export interface IterateInstruction {
   break: number;
   type: InstructionEnum.Iterate;
-  regions: Record<string, any>[];
+  regions: Region[];
   offset: number;
   key: symbol;
 }
