@@ -88,8 +88,15 @@ export class Sandbox {
     const template: any[] = [];
     const regions: IteratorMeta['regions'] = [];
 
+    let newOffset = currentTarget.output.length;
+    for (const previousIterator of currentTarget.iterators) {
+      for (const region of previousIterator.regions) {
+        newOffset -= region.length;
+      }
+    }
+
     const iterator = {
-      offset: currentTarget.output.length,
+      offset: newOffset,
       regions,
     };
 

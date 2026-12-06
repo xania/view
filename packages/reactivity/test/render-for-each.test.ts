@@ -364,4 +364,36 @@ describe('render list', () => {
     // assert
     expect(root).toStrictEqual(['root', ['-', '-', '-', '+', '+', '+']]);
   });
+
+  it('renders two nested foreach blocks simple', () => {
+    // prepare view
+    const visible = useState(true);
+    const left = useState([1, 2]);
+    const right = useState(['a', 'b']);
+    const view = [
+      'left',
+      ForEach(left, (item) => ({ left: item })),
+      'middle',
+      ForEach(right, (item) => ({ right: item })),
+      'right',
+    ];
+
+    // render view
+    const root: any[] = ['root'];
+    render(view, new JsonAutomaton(root));
+
+    // assert
+    expect(root).toStrictEqual([
+      'root',
+      [
+        'left',
+        { left: 1 },
+        { left: 2 },
+        'middle',
+        { right: 'a' },
+        { right: 'b' },
+        'right',
+      ],
+    ]);
+  });
 });

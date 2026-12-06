@@ -220,7 +220,9 @@ describe('render regression', () => {
     const root: any[] = [];
     const sandbox = await render(view, new JsonAutomaton(root));
 
-    await sandbox.update(todos, [{ id: 2, title: 'Render templates', done: false }]);
+    await sandbox.update(todos, [
+      { id: 2, title: 'Render templates', done: false },
+    ]);
 
     expect(root).toStrictEqual([
       {
@@ -235,7 +237,12 @@ describe('render regression', () => {
     const todos = useState([{ id: 1, labels: ['complete', '#1'] }]);
     const view = ForEach(todos, (todo) => ({
       id: todo.map((item) => item.id),
-      labels: [ForEach(todo.map((item) => item.labels), (label) => label)],
+      labels: [
+        ForEach(
+          todo.map((item) => item.labels),
+          (label) => label
+        ),
+      ],
     }));
 
     const root: any[] = [];
@@ -289,13 +296,7 @@ describe('render regression', () => {
 
     expect(root).toStrictEqual([
       'root',
-      [
-        'start',
-        { value: 1 },
-        { value: 2 },
-        { summary: 'count:2' },
-        'end',
-      ],
+      ['start', { value: 1 }, { value: 2 }, { summary: 'count:2' }, 'end'],
     ]);
   });
 
@@ -468,5 +469,4 @@ describe('render regression', () => {
       },
     ]);
   });
-
 });

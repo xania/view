@@ -413,14 +413,7 @@ export function concatOptimized(
 ) {
   if (!program) return target;
 
-  for (const instruction of program) {
-    if (
-      instruction.type === InstructionEnum.Read &&
-      canReuseCurrentValue(target, instruction.key)
-    ) {
-      continue;
-    }
-    target.push(instruction);
-  }
+  target.push(...program);
+
   return target;
 }
