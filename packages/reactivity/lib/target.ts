@@ -1,4 +1,4 @@
-import { Instruction, IteratorMeta, Program, Region } from './program';
+import { Instruction, IteratorMeta, Program } from './program';
 import { ArrayFragment } from './sandbox';
 import { ItemState, Lense, Scope, State } from './state';
 
@@ -100,9 +100,8 @@ export type AutomatonIteratorTarget = {
   item: ItemState;
   traversal: Instruction[];
   output: any[];
-  offset: number;
   template: any[];
-  regions: Region[];
+  regionsKey: symbol;
   patches?: Map<State, Instruction[]>;
   events?: Map<Event, Instruction[]>;
   init?: Instruction[];

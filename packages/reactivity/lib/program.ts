@@ -36,7 +36,8 @@ export type Instruction =
 export interface ReconcileInstruction {
   itemKey: symbol;
   type: InstructionEnum.Reconcile;
-  regions: Region[];
+  regionsKey: symbol;
+  initLength: number;
   source: symbol;
   key: symbol;
   break: number;
@@ -46,8 +47,7 @@ export interface ReconcileInstruction {
 export interface IterateInstruction {
   break: number;
   type: InstructionEnum.Iterate;
-  regions: Region[];
-  offset: number;
+  regionsKey: symbol;
   key: symbol;
 }
 export interface SetTextInstruction {
@@ -150,7 +150,7 @@ export enum InstructionEnum {
 
 export interface IteratorMeta {
   offset: number;
-  regions: Region[];
+  regionsKey: symbol;
 }
 interface MoveToIteratorInstruction {
   type: InstructionEnum.MoveToIterator;

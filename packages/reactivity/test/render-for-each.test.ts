@@ -176,6 +176,34 @@ describe('render list', () => {
     expect(root).toStrictEqual(['root', [1, [1, '-']], [2, [2, '-']]]);
   });
 
+  it('initializes nested sibling lists in each new parent with the current root state', async () => {
+    const parents = useState(['A', 'B']);
+    const source = useState({ values: [1] });
+    const values = source.map((item) => item.values);
+    const root: any[] = [];
+    const sandbox = await render(
+      ForEach(parents, (parent) => [
+        parent,
+        ForEach(values, (value) => value),
+        '|',
+        ForEach(values, (value) => value),
+      ]),
+      new JsonAutomaton(root)
+    );
+    expect(root).toStrictEqual([
+      ['A', 1, '|', 1],
+      ['B', 1, '|', 1],
+    ]);
+
+    await sandbox.update(source, { values: [2, 3] });
+    await sandbox.update(parents, ['B', 'C', 'A']);
+    expect(root).toStrictEqual([
+      ['B', 2, 3, '|', 2, 3],
+      ['C', 2, 3, '|', 2, 3],
+      ['A', 2, 3, '|', 2, 3],
+    ]);
+  });
+
   it('foreach item state with async values', async () => {
     const values = useState([1, 2, 3]);
     const view = ForEach(values, (item) =>

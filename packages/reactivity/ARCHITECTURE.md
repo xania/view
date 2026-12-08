@@ -64,11 +64,16 @@ assembling patch programs. `Sandbox` executes updates using those programs. The
 in-process API and its live objects/functions do not by themselves establish a
 complete remotely executable build/patch protocol.
 
-Iterator regions belong to each concrete output container. Reusing a nested list
-program for another parent item must not reuse the first item's regions. When
-cloning a template with already initialized nested lists, the sandbox also copies
-their region records so each clone can update independently. Reconciliation,
-sibling offsets, and iteration use the regions for the current output container.
+Each iterator declaration has a stable `regionsKey`. The sandbox stores its
+region array under that key in the enclosing values frame. During traversal,
+an iterator body introduces a scope carrying its item. Targets inside the
+body inherit that scope, so a nested list can identify its enclosing item
+directly. Top-level iterators
+use the root frame. A nested iterator initializes inside each newly created
+parent item's frame, including when its source is root state. Reconciliation
+and iteration retain that array on their loop cursor while the item body runs
+with a different frame. Sibling offsets read the preceding iterators' regions
+from the same enclosing frame.
 
 Treat the intended separation above as design direction and inspect the code for
 what is implemented. Experimental tests and unfinished branches are not additional
