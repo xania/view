@@ -132,9 +132,31 @@ export class Sandbox {
     const stateEvent = currentPatches.get(rootKey)!;
     appendStateRead(lense, stateEvent);
 
-    const program = this.automaton.appendValue(stateValue);
-    if (program) {
-      stateEvent.push(...program);
+    if (currentTarget.type === AutomatonTargetEnum.Array) {
+      const { iterators } = currentTarget;
+      let offset = currentTarget.output.length;
+      currentTarget.output.push(stateValue);
+
+      for (const iterator of iterators) {
+        const { regionsKey } = iterator;
+        const regions: Region[] = this.rootValues[regionsKey];
+        if (regions) {
+          for (const region of regions) {
+            offset -= region.length;
+          }
+        }
+      }
+
+      stateEvent.push({
+        type: InstructionEnum.UpdateArray,
+        offset: offset,
+        iterators: iterators,
+      });
+    } else {
+      const program = this.automaton.appendValue(stateValue);
+      if (program) {
+        stateEvent.push(...program);
+      }
     }
   }
 
@@ -336,9 +358,7 @@ export class Sandbox {
     }
   }
 
-  private createExecuteState(
-    values: Record<symbol, any>
-  ): ExecuteState {
+  private createExecuteState(values: Record<symbol, any>): ExecuteState {
     const { currentTarget } = this.automaton;
     return {
       currentOutput: currentTarget.output,
@@ -382,11 +402,24 @@ export class Sandbox {
           exec.values[instruction.targetKey] = currentValue;
           break;
         case InstructionEnum.UpdateArray:
-          const { index } = instruction;
+          let { offset, iterators: updateArrayIterators } = instruction;
+
+          if (updateArrayIterators) {
+            for (const iterator of updateArrayIterators) {
+              if (iterator.offset <= offset) {
+                const regions: Region[] =
+                  exec.values[iterator.regionsKey] ?? EMPTY;
+                for (const region of regions) {
+                  offset += region.length;
+                }
+              }
+            }
+          }
+
           if (exec.currentOutput instanceof Array) {
-            exec.currentOutput[index + (exec.offset ?? 0)] = currentValue;
+            exec.currentOutput[offset + (exec.offset ?? 0)] = currentValue;
           } else if (exec.currentOutput instanceof ArrayFragment) {
-            const idx = exec.currentOutput.offset + instruction.index;
+            const idx = exec.currentOutput.offset + offset;
             exec.currentOutput.output[idx] = currentValue;
           } else {
             throw Error('not an array');

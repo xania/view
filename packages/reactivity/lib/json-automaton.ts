@@ -1,13 +1,6 @@
 import { Automaton, ITextNode } from './automaton';
 import { Instruction, InstructionEnum, type Program } from './program';
-import {
-  Func,
-  ItemState,
-  Lense,
-  RootScope,
-  Scope,
-  State,
-} from './state';
+import { Func, ItemState, Lense, RootScope, Scope, State } from './state';
 import {
   AutomatonArrayTarget,
   AutomatonObject,
@@ -119,7 +112,7 @@ export class JsonAutomaton implements Automaton {
       return [
         {
           type: InstructionEnum.UpdateArray,
-          index: idx,
+          offset: idx,
         },
       ];
     } else if (target.type === AutomatonTargetEnum.Array) {
@@ -189,7 +182,7 @@ export class JsonAutomaton implements Automaton {
       return [
         {
           type: InstructionEnum.UpdateArray,
-          index: nodeIndex,
+          offset: nodeIndex,
         },
       ];
     } else if (currentTarget.type === AutomatonTargetEnum.Conditional) {
@@ -225,7 +218,7 @@ export class JsonAutomaton implements Automaton {
       return [
         {
           type: InstructionEnum.UpdateArray,
-          index: nodeIndex,
+          offset: nodeIndex,
         },
       ];
     } else {

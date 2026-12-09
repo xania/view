@@ -56,7 +56,8 @@ export interface JumpInstruction {
 
 export interface UpdateArrayInstruction {
   type: InstructionEnum.UpdateArray;
-  index: number;
+  offset: number;
+  iterators?: IteratorMeta[];
 }
 
 export interface UpdateObjectInstruction {

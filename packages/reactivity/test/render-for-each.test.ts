@@ -161,6 +161,20 @@ describe('render list', () => {
     expect(root).toStrictEqual([['a', 'c', '|', 'updated', 'end']]);
   });
 
+  it('updates a reactive sibling after a foreach grows', async () => {
+    const rows = useState(['a']);
+    const footer = useState('old');
+    const view = [ForEach(rows, (item) => item), footer];
+    const root: any[] = [];
+    const sandbox = await render(view, new JsonAutomaton(root));
+
+    await sandbox.update(rows, ['a', 'b']);
+    expect(root).toStrictEqual([['a', 'b', 'old']]);
+
+    await sandbox.update(footer, 'new');
+    expect(root).toStrictEqual([['a', 'b', 'new']]);
+  });
+
   it('updates nested foreach output from a mapped outer item state', async () => {
     const todos = useState([{ id: 1, labels: ['complete', '#1'] }]);
     const view = ForEach(todos, (todo) => ({
