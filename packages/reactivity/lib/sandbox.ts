@@ -14,7 +14,6 @@ import {
   Lense,
   mapValue,
   resolveRootState,
-  Scope,
   State,
   Value,
 } from './state';
@@ -22,7 +21,6 @@ import {
   AutomatonConditionalTarget,
   AutomatonTarget,
   AutomatonTargetEnum,
-  AutomatonTemplate,
   cloneTemplateItem,
   ConditionalOutput,
 } from './target';
@@ -75,10 +73,7 @@ export class Sandbox {
   }
   public targetStack: AutomatonTarget[] = [];
 
-  constructor(
-    public automaton: Automaton,
-    public currentScope: Scope
-  ) {}
+  constructor(public automaton: Automaton) {}
 
   pushConditional(visible: Lense<boolean>, initial: boolean | undefined) {
     const { automaton } = this;
@@ -143,36 +138,6 @@ export class Sandbox {
     }
   }
 
-  resolveTraversal(): Program {
-    const { currentTarget } = this.automaton;
-
-    if (currentTarget.type === AutomatonTargetEnum.Array) {
-      const { output } = currentTarget;
-      const nodeIndex = output.length;
-
-      return [
-        {
-          type: InstructionEnum.UpdateArray,
-          index: nodeIndex,
-        },
-      ];
-    } else if (currentTarget.type === AutomatonTargetEnum.Object) {
-      const { prop } = currentTarget;
-      if (prop) {
-        return [
-          {
-            type: InstructionEnum.UpdateObject,
-            property: prop,
-          },
-        ];
-      } else {
-        throw Error('Object target prop is not set');
-      }
-    } else {
-      throw Error('Not supported target type');
-    }
-  }
-
   dispatchEvent(target: any, eventName: string) {
     const eventsObject = target[events];
     if (!eventsObject) {
@@ -212,38 +177,6 @@ export class Sandbox {
   };
 
   public rootValues: Record<symbol, any> = {};
-  private executeStates: Record<symbol, ExecuteState> = {};
-
-  attachEvent(eventName: string, handler: Function): void {
-    const { currentTarget } = this.automaton;
-    const { type } = currentTarget;
-
-    if (type === AutomatonTargetEnum.Object) {
-      const { output, prop } = currentTarget;
-
-      if (prop) {
-        throw Error('Cannot add event while a property is selected');
-      }
-
-      output[events] ??= {};
-      output[events][eventName] = handler;
-    } else {
-      debugger;
-    }
-  }
-
-  // pushTemplate() {
-  //   const { currentTarget } = this.automaton;
-  //   const nextTarget: AutomatonTarget = {
-  //     output: [],
-  //     scope: currentTarget.scope.pushScope(),
-  //     traversal: [],
-  //     type: AutomatonTargetEnum.Array,
-  //   };
-
-  //   this.pushTarget(nextTarget);
-  //   return true;
-  // }
 
   pushArray(): boolean | void {
     const nextTarget = this.automaton.appendArray();
@@ -267,23 +200,6 @@ export class Sandbox {
 
   selectProperty(prop: string) {
     this.automaton.selectProperty(prop);
-  }
-
-  popTemplate(): AutomatonTemplate {
-    const { currentTarget } = this.automaton;
-
-    if (currentTarget.type !== AutomatonTargetEnum.Array) {
-      throw new Error('');
-    }
-
-    const tpl = new AutomatonTemplate(currentTarget.scope, 0);
-    tpl.init = currentTarget.init;
-    tpl.items = currentTarget.output;
-    tpl.patches = currentTarget.patches;
-
-    this.popTarget();
-
-    return tpl;
   }
 
   popTarget(): void {
@@ -408,7 +324,6 @@ export class Sandbox {
     }
 
     const execState = this.createExecuteState(rootValues);
-    this.executeStates[state.key] = execState;
 
     if (newValue instanceof Promise) {
       return newValue.then((resolved) => {
@@ -422,13 +337,11 @@ export class Sandbox {
   }
 
   private createExecuteState(
-    values: Record<symbol, any>,
-    instructionIdx?: number
+    values: Record<symbol, any>
   ): ExecuteState {
     const { currentTarget } = this.automaton;
     return {
       currentOutput: currentTarget.output,
-      instructionIdx,
       outputStack: [],
       values,
       valuesStack: [],
@@ -468,12 +381,6 @@ export class Sandbox {
           currentValue = instruction.func(currentValue);
           exec.values[instruction.targetKey] = currentValue;
           break;
-        case InstructionEnum.SetText:
-          instruction.node.nodeValue = currentValue;
-          break;
-        case InstructionEnum.Clone:
-          instruction.template.clone();
-          break;
         case InstructionEnum.UpdateArray:
           const { index } = instruction;
           if (exec.currentOutput instanceof Array) {
@@ -504,20 +411,8 @@ export class Sandbox {
           }
           break;
 
-        case InstructionEnum.UpdateChild:
-          const { index: childIdx } = instruction;
-          const childrenList = exec.currentOutput[children];
-          childrenList[childIdx] = currentValue;
-          break;
-
         case InstructionEnum.Jump:
           instructionIdx += instruction.steps;
-          break;
-
-        case InstructionEnum.IfVisible:
-          if (!instruction.node.visible) {
-            instructionIdx += instruction.steps;
-          }
           break;
 
         case InstructionEnum.PopOutput:
@@ -535,10 +430,6 @@ export class Sandbox {
           pushToStack(exec, exec.currentOutput[instruction.prop]);
           break;
 
-        case InstructionEnum.PushOutput:
-          pushToStack(exec, instruction.output);
-          break;
-
         case InstructionEnum.PushChildren:
           pushToStack(exec, exec.currentOutput[children]);
           break;
@@ -550,38 +441,6 @@ export class Sandbox {
           } else {
             const idx = (exec.offset ?? 0) + instruction.index;
             pushToStack(exec, exec.currentOutput[idx]);
-          }
-          break;
-
-        case InstructionEnum.PushChild:
-          if (exec.currentOutput instanceof ArrayFragment) {
-            const idx = exec.currentOutput.offset + instruction.index;
-            pushToStack(exec, exec.currentOutput.output[idx]);
-          } else {
-            pushToStack(exec, exec.currentOutput[children][instruction.index]);
-          }
-          break;
-
-        case InstructionEnum.PushArrayFragment:
-          if (exec.currentOutput instanceof Array) {
-            pushToStack(
-              exec,
-              new ArrayFragment(exec.currentOutput, instruction.offset)
-            );
-          } else if (exec.currentOutput instanceof ArrayFragment) {
-            pushToStack(
-              exec,
-              new ArrayFragment(
-                exec.currentOutput.output,
-                exec.currentOutput.offset + instruction.offset
-              )
-            );
-          } else {
-            const childrenList: any[] = exec.currentOutput[children];
-            pushToStack(
-              exec,
-              new ArrayFragment(childrenList, instruction.offset)
-            );
           }
           break;
 
@@ -668,7 +527,7 @@ export class Sandbox {
             }
 
             if (operation.type === 'insert') {
-              const { value, index, offset: insertOffset } = operation;
+              const { index, offset: insertOffset } = operation;
               const clone = instruction.template.map(cloneTemplateItem);
               const region = reconciliation.regions[index];
 
@@ -689,7 +548,7 @@ export class Sandbox {
               const { offset: removeOffset, length: regionLength } = operation;
               exec.currentOutput.splice(removeOffset, regionLength);
             } else if (operation.type === 'move') {
-              const { from, to, fromOffset, toOffset } = operation;
+              const { to, fromOffset, toOffset } = operation;
 
               const region = reconciliation.regions[to];
 
@@ -704,11 +563,6 @@ export class Sandbox {
 
           break;
 
-        case InstructionEnum.AttachEvent:
-          exec.currentOutput[events] = exec.currentOutput[events] || {};
-          exec.currentOutput[events][instruction.event.name] =
-            instruction.event;
-          break;
         default:
           const unsupportedType = InstructionEnum[type];
           console.warn(`instruction type not supported ${unsupportedType}`);
@@ -782,92 +636,6 @@ function popFromStack(state: ExecuteState) {
   state.offset = frame.offset;
 }
 
-function getRegionSize(tpl: AutomatonTemplate) {
-  return tpl.items.length;
-}
-
-function getRegionOffset(
-  output: any[] | ArrayFragment,
-  tpl: AutomatonTemplate,
-  index: number
-) {
-  const regionSize = getRegionSize(tpl);
-  if (output instanceof ArrayFragment) {
-    return output.offset + index * regionSize;
-  }
-  return tpl.offset + index * regionSize;
-}
-
-function getRegionArray(output: any[] | ArrayFragment) {
-  return output instanceof ArrayFragment ? output.output : output;
-}
-
-function pushRegionOutput(
-  state: ExecuteState,
-  tpl: AutomatonTemplate,
-  index: number
-) {
-  const currentOutput = state.currentOutput;
-  if (
-    !(currentOutput instanceof Array) &&
-    !(currentOutput instanceof ArrayFragment)
-  ) {
-    throw Error('Failed to select region output: not supported output');
-  }
-
-  pushToStack(
-    state,
-    new ArrayFragment(
-      getRegionArray(currentOutput),
-      getRegionOffset(currentOutput, tpl, index)
-    )
-  );
-}
-
-function insertRegionOutput(
-  output: any[] | ArrayFragment,
-  tpl: AutomatonTemplate,
-  index: number,
-  clone: any[]
-) {
-  const target = getRegionArray(output);
-  const offset = getRegionOffset(output, tpl, index);
-  target.splice(offset, 0, ...clone);
-}
-
-function removeRegionOutput(
-  output: any[] | ArrayFragment,
-  tpl: AutomatonTemplate,
-  index: number
-) {
-  const target = getRegionArray(output);
-  const offset = getRegionOffset(output, tpl, index);
-  target.splice(offset, getRegionSize(tpl));
-}
-
-function moveRegionOutput(
-  output: any[] | ArrayFragment,
-  tpl: AutomatonTemplate,
-  from: number,
-  to: number
-) {
-  if (from === to) {
-    return;
-  }
-
-  const target = getRegionArray(output);
-  const regionSize = getRegionSize(tpl);
-  const fromOffset = getRegionOffset(output, tpl, from);
-  let toOffset = getRegionOffset(output, tpl, to);
-  const moved = target.splice(fromOffset, regionSize);
-
-  if (from < to) {
-    toOffset -= regionSize;
-  }
-
-  target.splice(toOffset, 0, ...moved);
-}
-
 export class ArrayFragment {
   constructor(
     public output: any[],
@@ -897,13 +665,9 @@ function getDepth(traversal: Instruction[]) {
   let depth = 0;
   for (const instruction of traversal) {
     if (
-      instruction.type === InstructionEnum.PushChild ||
       instruction.type === InstructionEnum.PushIndex ||
       instruction.type === InstructionEnum.PushProperty ||
-      instruction.type === InstructionEnum.PushOutput ||
-      instruction.type === InstructionEnum.PushChildren ||
-      instruction.type === InstructionEnum.PushArrayFragment ||
-      instruction.type === InstructionEnum.PushChildrenFragment
+      instruction.type === InstructionEnum.PushChildren
     ) {
       depth++;
     }
@@ -913,18 +677,4 @@ function getDepth(traversal: Instruction[]) {
   }
 
   return depth;
-}
-
-function appendOrSetProgram(
-  target: AutomatonTarget,
-  state: State,
-  program: Instruction[]
-) {
-  target.patches ??= new Map();
-  const existingProgram = target.patches.get(state);
-  if (existingProgram) {
-    existingProgram.push(...program);
-  } else {
-    target.patches.set(state, program);
-  }
 }

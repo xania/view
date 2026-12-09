@@ -161,7 +161,6 @@ describe('render regression', () => {
   it('renders the kitchensink foreach feature', async () => {
     const todos = useState([
       { id: 1, title: 'Wire state', done: true },
-      // { id: 2, title: 'Render templates', done: false },
     ]);
 
     const view = [

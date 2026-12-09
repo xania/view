@@ -1,7 +1,6 @@
 import {
   Automaton,
   AutomatonTarget,
-  AutomatonTemplateTarget,
   ITextNode,
   Lense,
   RootScope,
@@ -16,7 +15,6 @@ import {
   InstructionEnum,
   Program,
 } from '@xania/reactivity/program';
-import { AutomatonTargetEnum } from '@xania/reactivity/target';
 
 export type ObjectEvents = Record<string, Function>;
 
@@ -131,34 +129,6 @@ export class DomAutomaton implements Automaton {
     // };
   }
 
-  pushTemplate(): AutomatonTemplateTarget {
-    const { currentTarget } = this;
-    if (!(currentTarget.output instanceof HTMLElement)) {
-      throw Error('output is not an array');
-    }
-
-    const childScope = currentTarget.scope.pushScope();
-
-    const tpl = new AutomatonTemplate(
-      childScope,
-      currentTarget.output.childNodes.length
-    );
-
-    return {
-      output: tpl,
-      patches: tpl.patches,
-      init: tpl.init,
-      traversal: [
-        {
-          type: InstructionEnum.PushOutput,
-          output: tpl.items,
-        },
-      ],
-      scope: tpl.scope,
-      type: AutomatonTargetEnum.Template,
-    };
-  }
-
   private append(newObject: WebElement): Program | void {
     const { currentTarget } = this;
 
@@ -188,15 +158,6 @@ export class DomAutomaton implements Automaton {
         {
           type: InstructionEnum.PushIndex,
           index: idx,
-        },
-      ];
-    } else if (currentTarget.type === AutomatonTargetEnum.Template) {
-      const offset = currentTarget.output.items.length;
-      currentTarget.output.items.push(newObject);
-      return [
-        {
-          type: InstructionEnum.PushIndex,
-          index: offset,
         },
       ];
     } else {

@@ -6,7 +6,6 @@ import {
   isLense,
   ItemState,
   resolveRootState,
-  RootScope,
   State,
 } from './state';
 import {
@@ -24,7 +23,7 @@ export function render(
   automaton: Automaton,
   options?: RenderOption
 ): Promise<Sandbox> | Sandbox {
-  const sandbox = new Sandbox(automaton, RootScope);
+  const sandbox = new Sandbox(automaton);
 
   if (view === undefined || view === null) {
     return sandbox;
@@ -84,7 +83,6 @@ export function traverse(
     } else if (curr.constructor === Conditional) {
       const { expr, visible } = curr;
       sandbox.pushConditional(expr, visible);
-      // sandbox.pushTarget(automaton.pushConditional(expr, visible));
       renderState.viewStack.push(popTarget);
       renderState.viewStack.push(curr.body);
     } else if (curr.constructor === ForEachComponent) {
@@ -107,21 +105,6 @@ export function traverse(
       } else {
         renderState.viewStack.push(body);
       }
-
-      // sandbox.pushTemplate();
-
-      // const tplScope = sandbox.automaton.currentTarget.scope;
-      // const iterator = buildIterator(tplScope, body, list);
-      // renderState.viewStack.push(() => {
-      //   const { itemState } = iterator;
-      //   const tpl = sandbox.popTemplate();
-      //   if (initial) {
-      //     initializeIterator(sandbox, tpl, initial, itemState);
-      //   }
-      //   sandbox.registerReconciler(list, tpl, itemState);
-      // });
-
-      // renderState.viewStack.push(iterator.body);
     } else if (curr instanceof Function) {
       const result = curr();
       if (result instanceof Promise) {
@@ -215,80 +198,3 @@ class SelectProperty {
     public value: any
   ) {}
 }
-
-// function buildIterator(childScope: Scope, body: ForEachBody, list: Lense) {
-//   if (body instanceof Function) {
-//     const itemState = new ItemState<any>(childScope, list);
-//     return new Iterator(body(itemState), childScope, itemState);
-//   } else {
-//     return new Iterator(body, childScope);
-//   }
-// }
-
-// function initializeIterator(
-//   sandbox: Sandbox,
-//   tpl: AutomatonTemplate,
-//   initial: any[],
-//   itemState?: ItemState<any>
-// ): void | Promise<void> {
-//   const { currentTarget } = sandbox.automaton;
-//   if (currentTarget.type === AutomatonTargetEnum.Array) {
-//     // good
-//   } else {
-//     throw Error('output not supported');
-//   }
-//   let currentOutput = currentTarget.output;
-
-//   const itemProgram = itemState && tpl.patches?.get(itemState);
-
-//   if (itemProgram) {
-//     for (let index = 0; index < initial.length; index++) {
-//       const value = initial[index];
-//       const clone = tpl.items.map(cloneTemplateItem);
-//       const region = tpl.createRegion(value);
-//       region[itemState.key] = value;
-
-//       tpl.regions.push(region);
-
-//       const exec: ExecuteState = {
-//         currentOutput: clone,
-//         values: region,
-//         valuesStack: [],
-//       };
-//       const result = sandbox.execute(itemProgram, exec, value);
-//       if (result instanceof Promise) {
-//         return result.then(async () => {
-//           currentOutput.push(...clone);
-
-//           for (
-//             let nextIndex = index + 1;
-//             nextIndex < initial.length;
-//             nextIndex++
-//           ) {
-//             const nextValue = initial[nextIndex];
-//             const nextClone = tpl.items.map(cloneTemplateItem);
-//             const nextRegion = tpl.createRegion(nextValue);
-//             nextRegion[itemState.key] = nextValue;
-
-//             tpl.regions.push(nextRegion);
-
-//             const nextExec: ExecuteState = {
-//               currentOutput: nextClone,
-//               values: nextRegion,
-//               valuesStack: [],
-//             };
-
-//             await sandbox.execute(itemProgram, nextExec, nextValue);
-//             currentOutput.push(...nextClone);
-//           }
-//         });
-//       }
-
-//       currentOutput.push(...clone);
-//     }
-//   } else {
-//     for (const value of initial) {
-//       tpl.clone(currentOutput, value);
-//     }
-//   }
-// }

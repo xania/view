@@ -1,10 +1,9 @@
-import { Automaton, AutomatonConditional, ITextNode } from './automaton';
+import { Automaton, ITextNode } from './automaton';
 import { Instruction, InstructionEnum, type Program } from './program';
 import {
   Func,
   ItemState,
   Lense,
-  resolveRootState,
   RootScope,
   Scope,
   State,
@@ -15,7 +14,6 @@ import {
   AutomatonObjectTarget,
   AutomatonTarget,
   AutomatonTargetEnum,
-  AutomatonTemplate,
 } from './target';
 
 export const type = Symbol('type');
@@ -93,51 +91,6 @@ export class JsonAutomaton implements Automaton {
     }
   }
 
-  // pushConditional(
-  //   lense: Lense<any>,
-  //   stateValue: any
-  // ): AutomatonConditionalTarget {
-  //   const { currentTarget } = this;
-
-  //   if (currentTarget.type !== AutomatonTargetEnum.Array) {
-  //     throw Error('current target is not an array');
-  //   }
-
-  //   const output = currentTarget.output;
-
-  //   const conditional = new AutomatonConditional(output, stateValue);
-  //   const state = resolveRootState(lense);
-
-  //   return {
-  //     type: AutomatonTargetEnum.Conditional,
-  //     output: conditional,
-  //     traversal: [
-  //       {
-  //         type: InstructionEnum.PushOutput,
-  //         output: [],
-  //       },
-  //     ],
-  //     scope: currentTarget.scope,
-  //     patches: new Map<State, Program>([
-  //       [
-  //         state,
-  //         (() => {
-  //           const program = appendStateRead(lense, []);
-  //           program.push({
-  //             type: InstructionEnum.Show,
-  //             node: {
-  //               show: (_visible: boolean) => {
-  //                 throw Error('not yet implemented');
-  //               },
-  //             },
-  //           } as Instruction);
-  //           return program;
-  //         })(),
-  //       ],
-  //     ]),
-  //   };
-  // }
-
   pushChildren(): AutomatonTarget {
     const { currentTarget } = this;
 
@@ -160,41 +113,6 @@ export class JsonAutomaton implements Automaton {
     };
   }
 
-  // pushTemplate(): AutomatonTemplateTarget {
-  //   const { currentTarget } = this;
-
-  //   const childScope = currentTarget.scope.pushScope();
-
-  //   if (currentTarget.type === AutomatonTargetEnum.Array) {
-  //     const { output: array, offset } = currentTarget;
-  //     if (offset != array.length) {
-  //       throw Error(
-  //         'invalid state: current expected to be at the end of array when pushing template'
-  //       );
-  //     }
-
-  //     const tpl = new AutomatonTemplate(childScope, array.length);
-
-  //     return {
-  //       type: AutomatonTargetEnum.Template,
-  //       output: tpl,
-  //       patches: tpl.patches,
-  //       init: tpl.init,
-  //       traversal: [
-  //         {
-  //           type: InstructionEnum.PushOutput,
-  //           output: tpl.items,
-  //         },
-  //       ],
-  //       scope: tpl.scope,
-  //     };
-  //   } else {
-  //     throw Error(
-  //       'invalid state: current expected to be array when property is not provided'
-  //     );
-  //   }
-  // }
-
   private append(target: AutomatonTarget, value: any): Instruction[] | void {
     if (target.type === AutomatonTargetEnum.Conditional) {
       const idx = target.output.push(value);
@@ -206,11 +124,6 @@ export class JsonAutomaton implements Automaton {
       ];
     } else if (target.type === AutomatonTargetEnum.Array) {
       const offset = target.output.length;
-      // if (offset !== target.offset) {
-      //   throw Error(
-      //     'invalid state: current expected to be at the end of array when appending value'
-      //   );
-      // }
 
       target.output.push(value);
       return [
@@ -249,11 +162,6 @@ export class JsonAutomaton implements Automaton {
         'invalid state: current expected to be array or object when appending value'
       );
     }
-
-    // }
-    //   throw Error(
-    //     'invalid state: current expected to be array when property is not provided'
-    //   );
   }
 
   appendArray(): AutomatonArrayTarget {

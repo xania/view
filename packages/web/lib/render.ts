@@ -1,9 +1,9 @@
-import { RenderState, RootScope, Sandbox, traverse } from '@xania/reactivity';
+import { RenderState, Sandbox, traverse } from '@xania/reactivity';
 import { DomAutomaton } from './dom-automaton';
 
 export function renderDOM(view: any, root: HTMLElement) {
   const automaton = new DomAutomaton(root);
-  var sandbox = new Sandbox(automaton, RootScope);
+  var sandbox = new Sandbox(automaton);
 
   if (view === undefined || view === null) {
     return sandbox;
