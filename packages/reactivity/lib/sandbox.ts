@@ -5,6 +5,8 @@ import { concatOptimized, appendStateRead, children } from './json-automaton';
 import { events } from './json-automaton';
 import {
   InstructionEnum,
+  type ArrayPosition,
+  type IteratorMeta,
   type Region,
   Program,
   type Instruction,
@@ -28,6 +30,18 @@ import {
 const EMPTY: readonly any[] = [];
 
 export class Sandbox {
+  private arrayPosition(
+    target = this.automaton.currentTarget
+  ): ArrayPosition | undefined {
+    if (target.type !== AutomatonTargetEnum.Array) return;
+    const { iterators, output } = target;
+    if (!iterators.length) return;
+    return {
+      offset: output.length - iteratorWidth(iterators, this.rootValues),
+      iterators,
+    };
+  }
+
   pushIterator(list: Lense, item: ItemState) {
     const { targetStack, automaton } = this;
     const { currentTarget } = automaton;
@@ -40,19 +54,13 @@ export class Sandbox {
     const template: any[] = [];
     const regionsKey = Symbol('iterator-regions');
 
-    let newOffset = currentTarget.output.length;
-    for (const previousIterator of currentTarget.iterators) {
-      for (const region of this.rootValues[previousIterator.regionsKey] ?? []) {
-        newOffset -= region.length;
-      }
-    }
-
+    const { iterators, output } = currentTarget;
     const iterator = {
-      offset: newOffset,
+      offset: output.length - iteratorWidth(iterators, this.rootValues),
       regionsKey,
     };
 
-    currentTarget.iterators.push(iterator);
+    iterators.push(iterator);
 
     automaton.currentTarget = {
       list: list,
@@ -66,7 +74,7 @@ export class Sandbox {
         {
           type: InstructionEnum.MoveToIterator,
           iterator,
-          iterators: currentTarget.iterators,
+          iterators,
         },
       ],
     };
@@ -132,32 +140,11 @@ export class Sandbox {
     const stateEvent = currentPatches.get(rootKey)!;
     appendStateRead(lense, stateEvent);
 
-    if (currentTarget.type === AutomatonTargetEnum.Array) {
-      const { iterators } = currentTarget;
-      let offset = currentTarget.output.length;
-      currentTarget.output.push(stateValue);
-
-      for (const iterator of iterators) {
-        const { regionsKey } = iterator;
-        const regions: Region[] = this.rootValues[regionsKey];
-        if (regions) {
-          for (const region of regions) {
-            offset -= region.length;
-          }
-        }
-      }
-
-      stateEvent.push({
-        type: InstructionEnum.UpdateArray,
-        offset: offset,
-        iterators: iterators,
-      });
-    } else {
-      const program = this.automaton.appendValue(stateValue);
-      if (program) {
-        stateEvent.push(...program);
-      }
-    }
+    const program = this.automaton.appendValue(
+      stateValue,
+      this.arrayPosition(currentTarget)
+    );
+    if (program) stateEvent.push(...program);
   }
 
   dispatchEvent(target: any, eventName: string) {
@@ -201,7 +188,7 @@ export class Sandbox {
   public rootValues: Record<symbol, any> = {};
 
   pushArray(): boolean | void {
-    const nextTarget = this.automaton.appendArray();
+    const nextTarget = this.automaton.appendArray(this.arrayPosition());
     if (!nextTarget) {
       return;
     }
@@ -215,7 +202,11 @@ export class Sandbox {
   }
 
   appendObject(type?: string, eventsObject?: Record<string, Function>): void {
-    const objectTarget = this.automaton.appendObject(type, eventsObject);
+    const objectTarget = this.automaton.appendObject(
+      type,
+      eventsObject,
+      this.arrayPosition()
+    );
 
     this.pushTarget(objectTarget);
   }
@@ -263,7 +254,8 @@ export class Sandbox {
           itemKey: itemState.key,
         },
         ...loopBody,
-        { type: InstructionEnum.Jump, steps: -loopBody.length - 2 }
+        { type: InstructionEnum.Jump, steps: -loopBody.length - 2 },
+        { type: InstructionEnum.PopOutput }
       );
       parentPatches.get(listRootState)!.push(...listProgram);
 
@@ -297,6 +289,7 @@ export class Sandbox {
                 type: InstructionEnum.Jump,
                 steps: -(updates.length + 2),
               },
+              { type: InstructionEnum.PopOutput },
             ];
 
             if (parentPatches.has(state)) {
@@ -402,19 +395,13 @@ export class Sandbox {
           exec.values[instruction.targetKey] = currentValue;
           break;
         case InstructionEnum.UpdateArray:
-          let { offset, iterators: updateArrayIterators } = instruction;
-
-          if (updateArrayIterators) {
-            for (const iterator of updateArrayIterators) {
-              if (iterator.offset <= offset) {
-                const regions: Region[] =
-                  exec.values[iterator.regionsKey] ?? EMPTY;
-                for (const region of regions) {
-                  offset += region.length;
-                }
-              }
-            }
-          }
+          const offset =
+            instruction.offset +
+            iteratorWidth(
+              instruction.iterators,
+              exec.values,
+              instruction.offset
+            );
 
           if (exec.currentOutput instanceof Array) {
             exec.currentOutput[offset + (exec.offset ?? 0)] = currentValue;
@@ -468,11 +455,18 @@ export class Sandbox {
           break;
 
         case InstructionEnum.PushIndex:
+          const index =
+            instruction.offset +
+            iteratorWidth(
+              instruction.iterators,
+              exec.values,
+              instruction.offset
+            );
           if (exec.currentOutput instanceof ArrayFragment) {
-            const idx = exec.currentOutput.offset + instruction.index;
+            const idx = exec.currentOutput.offset + index;
             pushToStack(exec, exec.currentOutput.output[idx]);
           } else {
-            const idx = (exec.offset ?? 0) + instruction.index;
+            const idx = (exec.offset ?? 0) + index;
             pushToStack(exec, exec.currentOutput[idx]);
           }
           break;
@@ -480,18 +474,12 @@ export class Sandbox {
         case InstructionEnum.MoveToIterator:
           const { iterator, iterators } = instruction;
 
-          let iterOffset = iterator.offset;
-          for (const iter of iterators) {
-            if (iter === iterator) {
-              break;
-            } else {
-              for (const region of exec.values[iter.regionsKey] ?? []) {
-                iterOffset += region.length;
-              }
-            }
-          }
-
-          exec.offset = iterOffset;
+          const base = exec.offset ?? 0;
+          pushToStack(exec, exec.currentOutput);
+          exec.offset =
+            base +
+            iterator.offset +
+            iteratorWidth(iterators, exec.values, iterator.offset, iterator);
           break;
 
         case InstructionEnum.Iterate: {
@@ -624,6 +612,22 @@ export interface ExecuteState {
   }>;
   values: Record<symbol | number, any>;
   valuesStack: any[];
+}
+
+function iteratorWidth(
+  iterators: readonly IteratorMeta[] | undefined,
+  values: Record<symbol, any>,
+  templateOffset = Infinity,
+  stopBefore?: IteratorMeta
+) {
+  let width = 0;
+  for (const iterator of iterators ?? EMPTY) {
+    // Adjacent iterators can share a template offset. Only earlier ones count.
+    if (iterator === stopBefore || iterator.offset > templateOffset) break;
+    const regions: Region[] = values[iterator.regionsKey] ?? EMPTY;
+    for (const region of regions) width += region.length;
+  }
+  return width;
 }
 
 function pushToStack(state: ExecuteState, output: any) {

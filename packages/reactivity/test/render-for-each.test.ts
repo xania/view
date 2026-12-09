@@ -175,6 +175,73 @@ describe('render list', () => {
     expect(root).toStrictEqual([['a', 'b', 'new']]);
   });
 
+  it('patches a value between lists using only the width of its predecessors', async () => {
+    const left = useState(['a']);
+    const right = useState(['x']);
+    const middle = useState('old');
+    const root: any[] = [];
+    const sandbox = await render(
+      [ForEach(left, (item) => item), middle, ForEach(right, (item) => item)],
+      new JsonAutomaton(root)
+    );
+
+    await sandbox.update(middle, 'new');
+    expect(root).toStrictEqual([['a', 'new', 'x']]);
+    await sandbox.update(left, []);
+    await sandbox.update(middle, 'first');
+    expect(root).toStrictEqual([['first', 'x']]);
+  });
+
+  it('patches a footer derived from the list after reconciliation', async () => {
+    const rows = useState(['a']);
+    const root: any[] = [];
+    const sandbox = await render(
+      [ForEach(rows, (item) => item), rows.map((items) => items.length)],
+      new JsonAutomaton(root)
+    );
+
+    await sandbox.update(rows, ['a', 'b']);
+    expect(root).toStrictEqual([['a', 'b', 2]]);
+    await sandbox.update(rows, []);
+    expect(root).toStrictEqual([[0]]);
+  });
+
+  it('restores the enclosing offset after patching each item from external state', async () => {
+    const rows = useState(['a', 'b']);
+    const label = useState('old');
+    const root: any[] = [];
+    const sandbox = await render(
+      ['start', ForEach(rows, () => label), label],
+      new JsonAutomaton(root)
+    );
+
+    await sandbox.update(label, 'new');
+    expect(root).toStrictEqual([['start', 'new', 'new', 'new']]);
+    await sandbox.update(rows, []);
+    await sandbox.update(label, 'empty');
+    expect(root).toStrictEqual([['start', 'empty']]);
+  });
+
+  it('traverses object and array siblings after a list grows and shrinks', async () => {
+    const rows = useState(['a']);
+    const label = useState('old');
+    const root: any[] = [];
+    const sandbox = await render(
+      [ForEach(rows, (item) => item), { label }, [label]],
+      new JsonAutomaton(root)
+    );
+    const [, object, array] = root[0];
+
+    await sandbox.update(rows, ['a', 'b']);
+    await sandbox.update(label, 'grown');
+    expect(root).toStrictEqual([['a', 'b', { label: 'grown' }, ['grown']]]);
+    await sandbox.update(rows, []);
+    await sandbox.update(label, 'empty');
+    expect(root).toStrictEqual([[{ label: 'empty' }, ['empty']]]);
+    expect(root[0][0]).toBe(object);
+    expect(root[0][1]).toBe(array);
+  });
+
   it('updates nested foreach output from a mapped outer item state', async () => {
     const todos = useState([{ id: 1, labels: ['complete', '#1'] }]);
     const view = ForEach(todos, (todo) => ({

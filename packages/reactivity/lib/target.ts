@@ -118,7 +118,7 @@ export type AutomatonArrayTarget = {
   scope: Scope;
   type: AutomatonTargetEnum.Array;
 
-  iterators: IteratorMeta[];
+  readonly iterators: IteratorMeta[];
 };
 
 export type AutomatonObjectTarget = {

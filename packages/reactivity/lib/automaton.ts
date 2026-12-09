@@ -1,16 +1,17 @@
-import { Program } from './program';
+import { ArrayPosition, Program } from './program';
 import { Lense } from './state';
 import { AutomatonObjectTarget, AutomatonTarget } from './target';
 
 export interface Automaton {
   currentTarget: AutomatonTarget;
-  appendArray(): AutomatonTarget;
+  appendArray(position?: ArrayPosition): AutomatonTarget;
   appendObject(
     type?: string,
-    eventsObject?: Record<string, Function>
+    eventsObject?: Record<string, Function>,
+    position?: ArrayPosition
   ): AutomatonObjectTarget;
   appendText(content: ITextNode['nodeValue']): void;
-  appendValue<T>(stateValue?: T): Program | void;
+  appendValue<T>(stateValue?: T, position?: ArrayPosition): Program | void;
   pushChildren(): AutomatonTarget;
   selectProperty(prop: string): void;
 }

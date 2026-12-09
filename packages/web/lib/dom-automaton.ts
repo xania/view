@@ -143,7 +143,7 @@ export class DomAutomaton implements Automaton {
       return [
         {
           type: InstructionEnum.PushIndex,
-          index: currentTarget.output.childNodes.length - 1,
+          offset: currentTarget.output.childNodes.length - 1,
         },
       ];
     } else if (currentTarget.output instanceof AutomatonConditional) {
@@ -157,7 +157,7 @@ export class DomAutomaton implements Automaton {
       return [
         {
           type: InstructionEnum.PushIndex,
-          index: idx,
+          offset: idx,
         },
       ];
     } else {

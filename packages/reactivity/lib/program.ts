@@ -54,10 +54,13 @@ export interface JumpInstruction {
   steps: number;
 }
 
-export interface UpdateArrayInstruction {
-  type: InstructionEnum.UpdateArray;
+export interface ArrayPosition {
   offset: number;
-  iterators?: IteratorMeta[];
+  iterators?: readonly IteratorMeta[];
+}
+
+export interface UpdateArrayInstruction extends ArrayPosition {
+  type: InstructionEnum.UpdateArray;
 }
 
 export interface UpdateObjectInstruction {
@@ -88,7 +91,7 @@ export interface IteratorMeta {
 interface MoveToIteratorInstruction {
   type: InstructionEnum.MoveToIterator;
   iterator: IteratorMeta;
-  iterators: IteratorMeta[];
+  iterators: readonly IteratorMeta[];
 }
 
 export type Region<T = any> = {
@@ -111,5 +114,6 @@ interface PushPropertyInstruction {
 
 interface PushIndexInstruction {
   type: InstructionEnum.PushIndex;
-  index: number;
+  offset: number;
+  iterators?: readonly IteratorMeta[];
 }

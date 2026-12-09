@@ -1,5 +1,10 @@
 import { Automaton, ITextNode } from './automaton';
-import { Instruction, InstructionEnum, type Program } from './program';
+import {
+  type ArrayPosition,
+  Instruction,
+  InstructionEnum,
+  type Program,
+} from './program';
 import { Func, ItemState, Lense, RootScope, Scope, State } from './state';
 import {
   AutomatonArrayTarget,
@@ -43,7 +48,8 @@ export class JsonAutomaton implements Automaton {
   // Platform specific
   appendObject(
     _type?: string,
-    eventsObject?: Record<string, Function>
+    eventsObject?: Record<string, Function>,
+    position?: ArrayPosition
   ): AutomatonObjectTarget {
     const { currentTarget } = this;
 
@@ -70,7 +76,7 @@ export class JsonAutomaton implements Automaton {
 
     return {
       output: newObject,
-      traversal: this.append(currentTarget, newObject) ?? [],
+      traversal: this.append(currentTarget, newObject, position) ?? [],
       scope: currentTarget.scope,
       type: AutomatonTargetEnum.Object,
     };
@@ -106,7 +112,11 @@ export class JsonAutomaton implements Automaton {
     };
   }
 
-  private append(target: AutomatonTarget, value: any): Instruction[] | void {
+  private append(
+    target: AutomatonTarget,
+    value: any,
+    position?: ArrayPosition
+  ): Instruction[] | void {
     if (target.type === AutomatonTargetEnum.Conditional) {
       const idx = target.output.push(value);
       return [
@@ -116,13 +126,14 @@ export class JsonAutomaton implements Automaton {
         },
       ];
     } else if (target.type === AutomatonTargetEnum.Array) {
-      const offset = target.output.length;
+      const index = position?.offset ?? target.output.length;
 
       target.output.push(value);
       return [
         {
           type: InstructionEnum.PushIndex,
-          index: offset,
+          offset: index,
+          iterators: position?.iterators,
         },
       ];
     } else if (target.type === AutomatonTargetEnum.Object) {
@@ -147,7 +158,7 @@ export class JsonAutomaton implements Automaton {
       return [
         {
           type: InstructionEnum.PushIndex,
-          index: idx,
+          offset: idx,
         },
       ];
     } else {
@@ -157,7 +168,7 @@ export class JsonAutomaton implements Automaton {
     }
   }
 
-  appendArray(): AutomatonArrayTarget {
+  appendArray(position?: ArrayPosition): AutomatonArrayTarget {
     const { currentTarget } = this;
 
     const copy: any[] = [];
@@ -165,13 +176,13 @@ export class JsonAutomaton implements Automaton {
     return {
       type: AutomatonTargetEnum.Array,
       output: copy,
-      traversal: this.append(currentTarget, copy) ?? [],
+      traversal: this.append(currentTarget, copy, position) ?? [],
       scope: currentTarget.scope,
       iterators: [],
     };
   }
 
-  appendValue<T>(stateValue?: T): Program | void {
+  appendValue<T>(stateValue?: T, position?: ArrayPosition): Program | void {
     const { currentTarget } = this;
 
     if (currentTarget.type === AutomatonTargetEnum.Array) {
@@ -182,7 +193,7 @@ export class JsonAutomaton implements Automaton {
       return [
         {
           type: InstructionEnum.UpdateArray,
-          offset: nodeIndex,
+          ...(position ?? { offset: nodeIndex }),
         },
       ];
     } else if (currentTarget.type === AutomatonTargetEnum.Conditional) {
