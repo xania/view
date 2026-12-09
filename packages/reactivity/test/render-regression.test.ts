@@ -138,25 +138,31 @@ describe('render regression', () => {
     expect(root).toStrictEqual(['root', ['row', '-', '-'], ['row', '-', '-']]);
   });
 
-  it('updates kitchensink-shaped derived state without output stack underflow', async () => {
-    const count = useState(2);
-    const view = [
-      {
-        doubled: count.map((value) => value * 2),
-        summary: count.map((value) => `count:${value}`),
-      },
-    ];
+  it.each([false, true])(
+    'updates sibling object properties from root state (async summary: %s)',
+    async (asyncSummary) => {
+      const count = useState(2);
+      const view = [
+        {
+          doubled: count.map((value) => value * 2),
+          summary: count.map((value) => {
+            const summary = `count:${value}`;
+            return asyncSummary ? Promise.resolve(summary) : summary;
+          }),
+        },
+      ];
 
-    const root: any[] = [];
-    const sandbox = await render(view, new JsonAutomaton(root));
+      const root: any[] = [];
+      const sandbox = await render(view, new JsonAutomaton(root));
 
-    await sandbox.update(count, 3);
+      await sandbox.update(count, 3);
 
-    expect(root[0][0]).toMatchObject({
-      doubled: 6,
-      summary: 'count:3',
-    });
-  });
+      expect(root[0][0]).toMatchObject({
+        doubled: 6,
+        summary: 'count:3',
+      });
+    }
+  );
 
   it('renders the kitchensink foreach feature', async () => {
     const todos = useState([
@@ -242,51 +248,6 @@ describe('render regression', () => {
         done: false,
       },
     ]);
-  });
-
-  it('updates nested foreach output from a mapped outer item state', async () => {
-    const todos = useState([{ id: 1, labels: ['complete', '#1'] }]);
-    const view = ForEach(todos, (todo) => ({
-      id: todo.map((item) => item.id),
-      labels: [
-        ForEach(
-          todo.map((item) => item.labels),
-          (label) => label
-        ),
-      ],
-    }));
-
-    const root: any[] = [];
-    const sandbox = await render(view, new JsonAutomaton(root));
-
-    await sandbox.update(todos, [{ id: 1, labels: ['open', 'next'] }]);
-
-    expect(root).toStrictEqual([
-      {
-        id: 1,
-        labels: ['open', 'next'],
-      },
-    ]);
-  });
-
-  it('updates root sibling mappings when one branch is async', async () => {
-    const count = useState(2);
-    const view = [
-      {
-        doubled: count.map((value) => value * 2),
-        summary: count.map((value) => Promise.resolve(`count:${value}`)),
-      },
-    ];
-
-    const root: any[] = [];
-    const sandbox = await render(view, new JsonAutomaton(root));
-
-    await sandbox.update(count, 3);
-
-    expect(root[0][0]).toMatchObject({
-      doubled: 6,
-      summary: 'count:3',
-    });
   });
 
   it('renders mixed object-producing foreach and conditional siblings', () => {

@@ -161,6 +161,31 @@ describe('render list', () => {
     expect(root).toStrictEqual([['a', 'c', '|', 'updated', 'end']]);
   });
 
+  it('updates nested foreach output from a mapped outer item state', async () => {
+    const todos = useState([{ id: 1, labels: ['complete', '#1'] }]);
+    const view = ForEach(todos, (todo) => ({
+      id: todo.map((item) => item.id),
+      labels: [
+        ForEach(
+          todo.map((item) => item.labels),
+          (label) => label
+        ),
+      ],
+    }));
+
+    const root: any[] = [];
+    const sandbox = await render(view, new JsonAutomaton(root));
+
+    await sandbox.update(todos, [{ id: 1, labels: ['open', 'next'] }]);
+
+    expect(root).toStrictEqual([
+      {
+        id: 1,
+        labels: ['open', 'next'],
+      },
+    ]);
+  });
+
   it('nested foreach basic', () => {
     // prepare view
     var values = useState([1, 2]);
