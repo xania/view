@@ -37,7 +37,6 @@ export interface ReconcileInstruction {
   itemKey: symbol;
   type: InstructionEnum.Reconcile;
   regionsKey: symbol;
-  initLength: number;
   source: symbol;
   key: symbol;
   break: number;

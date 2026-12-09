@@ -295,16 +295,6 @@ export class Sandbox {
     const { patches, init } = currentTarget;
     const parentTarget = this.targetStack.pop()!;
 
-    if (init && currentTarget.type !== AutomatonTargetEnum.Iterator) {
-      const parentInit = (parentTarget.init ??= []);
-      parentInit.push(...currentTarget.traversal, ...init);
-
-      let depth = getDepth(currentTarget.traversal);
-      while (depth--) {
-        parentInit.push({ type: InstructionEnum.PopOutput });
-      }
-    }
-
     if (currentTarget.type === AutomatonTargetEnum.Iterator) {
       const itemState = currentTarget.item;
       const itemPatchProgram: readonly Instruction[] =
@@ -329,7 +319,6 @@ export class Sandbox {
           type: InstructionEnum.Reconcile,
           regionsKey: currentTarget.regionsKey,
           source: currentTarget.list.key,
-          initLength: init?.length ?? 0,
           break: loopBody.length + 1,
           key: Symbol('reconcile-key'),
           template: currentTarget.template,
@@ -340,10 +329,14 @@ export class Sandbox {
       );
       parentPatches.get(listRootState)!.push(...listProgram);
 
-      const { enclosingItem } = parentTarget.scope;
-      if (enclosingItem && listRootState !== enclosingItem) {
-        // A list driven by the enclosing item already runs in its patch program.
-        (parentTarget.init ??= []).push(...listProgram);
+      (parentTarget.init ??= []).push(...listProgram);
+    } else if (init && parentTarget.scope.enclosingItem) {
+      const parentInit = (parentTarget.init ??= []);
+      parentInit.push(...currentTarget.traversal, ...init);
+
+      let depth = getDepth(currentTarget.traversal);
+      while (depth--) {
+        parentInit.push({ type: InstructionEnum.PopOutput });
       }
     }
 
@@ -688,7 +681,6 @@ export class Sandbox {
               const { value, index, offset: updateOffset } = operation;
               const region = reconciliation.regions[index];
               region.key = value;
-              instructionIdx += instruction.initLength;
               exec.offset = updateOffset;
               exec.values = region;
 
