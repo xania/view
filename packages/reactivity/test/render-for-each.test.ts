@@ -282,6 +282,68 @@ describe('render list', () => {
     expect(root).toStrictEqual(['root', [1, [1, '-']], [2, [2, '-']]]);
   });
 
+  it('nested foreach shared target', async () => {
+    // prepare view
+    var values = useState([1, 2]);
+    var nested = useState([1]);
+
+    const view = ForEach(values, (e) =>
+      ForEach(nested, (p) => ({ outer: e, inner: p }))
+    );
+
+    // render view
+    const root: any[] = ['root'];
+    const sandbox = await render(view, new JsonAutomaton(root));
+
+    // assert
+    expect(root).toStrictEqual([
+      'root',
+      { outer: 1, inner: 1 },
+      { outer: 2, inner: 1 },
+    ]);
+    await sandbox.update(nested, [2, 3]);
+    expect(root).toStrictEqual([
+      'root',
+      { outer: 1, inner: 2 },
+      { outer: 1, inner: 3 },
+      { outer: 2, inner: 2 },
+      { outer: 2, inner: 3 },
+    ]);
+    await sandbox.update(values, [2, 3, 1]);
+    expect(root).toStrictEqual([
+      'root',
+      { outer: 2, inner: 2 },
+      { outer: 2, inner: 3 },
+      { outer: 3, inner: 2 },
+      { outer: 3, inner: 3 },
+      { outer: 1, inner: 2 },
+      { outer: 1, inner: 3 },
+    ]);
+    await sandbox.update(nested, []);
+    expect(root).toStrictEqual(['root']);
+    await sandbox.update(values, [3]);
+    await sandbox.update(nested, [4]);
+    expect(root).toStrictEqual(['root', { outer: 3, inner: 4 }]);
+  });
+
+  it('tracks shared nested list widths across replacements and siblings', async () => {
+    const rows = useState([[1], [2, 3]]);
+    const footer = useState('old');
+    const root: any[] = [];
+    const sandbox = await render(
+      [ForEach(rows, (row) => ForEach(row, (item) => item)), footer],
+      new JsonAutomaton(root)
+    );
+    expect(root).toStrictEqual([[1, 2, 3, 'old']]);
+    await sandbox.update(rows, [[4, 5, 6], [], [7, 8]]);
+    await sandbox.update(footer, 'new');
+    expect(root).toStrictEqual([[4, 5, 6, 7, 8, 'new']]);
+    await sandbox.update(rows, [[9], [10]]);
+    expect(root).toStrictEqual([[9, 10, 'new']]);
+    await sandbox.update(rows, []);
+    expect(root).toStrictEqual([['new']]);
+  });
+
   it('initializes nested sibling lists in each new parent with the current root state', async () => {
     const parents = useState(['A', 'B']);
     const source = useState({ values: [1] });

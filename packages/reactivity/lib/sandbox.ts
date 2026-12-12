@@ -5,7 +5,6 @@ import { concatOptimized, appendStateRead, children } from './json-automaton';
 import { events } from './json-automaton';
 import {
   InstructionEnum,
-  type ArrayPosition,
   type IteratorMeta,
   type Region,
   Program,
@@ -21,6 +20,7 @@ import {
 } from './state';
 import {
   AutomatonConditionalTarget,
+  AutomatonIteratorTarget,
   AutomatonTarget,
   AutomatonTargetEnum,
   cloneTemplateItem,
@@ -30,54 +30,58 @@ import {
 const EMPTY: readonly any[] = [];
 
 export class Sandbox {
-  private arrayPosition(
-    target = this.automaton.currentTarget
-  ): ArrayPosition | undefined {
-    if (target.type !== AutomatonTargetEnum.Array) return;
-    const { iterators, output } = target;
-    if (!iterators.length) return;
-    return {
-      offset: output.length - iteratorWidth(iterators, this.rootValues),
-      iterators,
-    };
-  }
-
   pushIterator(list: Lense, item: ItemState) {
     const { targetStack, automaton } = this;
     const { currentTarget } = automaton;
 
-    if (currentTarget.type !== AutomatonTargetEnum.Array) {
+    if (
+      currentTarget.type !== AutomatonTargetEnum.Array &&
+      currentTarget.type !== AutomatonTargetEnum.Iterator
+    ) {
       throw Error('Cannot push iterator on non-array target');
     }
 
     targetStack.push(currentTarget);
-    const template: any[] = [];
+
     const regionsKey = Symbol('iterator-regions');
 
-    const { iterators, output } = currentTarget;
     const iterator = {
-      offset: output.length - iteratorWidth(iterators, this.rootValues),
+      offset: currentTarget.offset,
       regionsKey,
     };
 
-    iterators.push(iterator);
+    const parentIterators =
+      currentTarget.type === AutomatonTargetEnum.Iterator
+        ? currentTarget.iterator.iterators
+        : currentTarget.iterators;
 
-    automaton.currentTarget = {
+    const nextTarget: AutomatonIteratorTarget = {
       list: list,
       item: item,
-      output: currentTarget.output,
       type: AutomatonTargetEnum.Iterator,
+      iterator: iterator,
       scope: currentTarget.scope.pushScope(item),
-      template: template,
+      template: [],
+      offset: 0,
       regionsKey,
       traversal: [
         {
           type: InstructionEnum.MoveToIterator,
           iterator,
-          iterators,
+          iterators: parentIterators,
         },
       ],
     };
+
+    if (parentIterators) {
+      parentIterators.push(iterator);
+    } else if (currentTarget.type === AutomatonTargetEnum.Iterator) {
+      currentTarget.iterator.iterators = [iterator];
+    } else {
+      currentTarget.iterators = [iterator];
+    }
+
+    automaton.currentTarget = nextTarget;
   }
   public targetStack: AutomatonTarget[] = [];
 
@@ -86,6 +90,11 @@ export class Sandbox {
   pushConditional(visible: Lense<boolean>, initial: boolean | undefined) {
     const { automaton } = this;
     const { currentTarget } = automaton;
+
+    if (currentTarget.type !== AutomatonTargetEnum.Array) {
+      throw Error('Cannot push iterator on non-array target');
+    }
+
     this.targetStack.push(currentTarget);
 
     const output = new ConditionalOutput(currentTarget, initial);
@@ -124,27 +133,25 @@ export class Sandbox {
   }
 
   appendValue<T>(lense: Lense<T>, stateValue?: T) {
-    const { currentTarget } = this.automaton;
+    const program = this.automaton.appendValue(stateValue);
 
-    const currentPatches = (currentTarget.patches ??= new Map<
-      State,
-      Instruction[]
-    >());
+    if (program) {
+      const currentPatches = (this.automaton.currentTarget.patches ??= new Map<
+        State,
+        Instruction[]
+      >());
 
-    const rootKey = resolveRootState(lense);
+      const rootKey = resolveRootState(lense);
 
-    if (!currentPatches.has(rootKey)) {
-      currentPatches.set(rootKey, []);
+      if (!currentPatches.has(rootKey)) {
+        currentPatches.set(rootKey, []);
+      }
+
+      const stateEvent = currentPatches.get(rootKey)!;
+      appendStateRead(lense, stateEvent);
+
+      stateEvent.push(...program);
     }
-
-    const stateEvent = currentPatches.get(rootKey)!;
-    appendStateRead(lense, stateEvent);
-
-    const program = this.automaton.appendValue(
-      stateValue,
-      this.arrayPosition(currentTarget)
-    );
-    if (program) stateEvent.push(...program);
   }
 
   dispatchEvent(target: any, eventName: string) {
@@ -188,7 +195,7 @@ export class Sandbox {
   public rootValues: Record<symbol, any> = {};
 
   pushArray(): boolean | void {
-    const nextTarget = this.automaton.appendArray(this.arrayPosition());
+    const nextTarget = this.automaton.appendArray();
     if (!nextTarget) {
       return;
     }
@@ -202,11 +209,7 @@ export class Sandbox {
   }
 
   appendObject(type?: string, eventsObject?: Record<string, Function>): void {
-    const objectTarget = this.automaton.appendObject(
-      type,
-      eventsObject,
-      this.arrayPosition()
-    );
+    const objectTarget = this.automaton.appendObject(type, eventsObject);
 
     this.pushTarget(objectTarget);
   }
@@ -353,8 +356,12 @@ export class Sandbox {
 
   private createExecuteState(values: Record<symbol, any>): ExecuteState {
     const { currentTarget } = this.automaton;
+
     return {
-      currentOutput: currentTarget.output,
+      currentOutput:
+        currentTarget.type === AutomatonTargetEnum.Iterator
+          ? currentTarget.template
+          : currentTarget.output,
       outputStack: [],
       values,
       valuesStack: [],

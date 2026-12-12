@@ -99,7 +99,8 @@ export type AutomatonIteratorTarget = {
   list: Lense;
   item: ItemState;
   traversal: Instruction[];
-  output: any[];
+  // output: any[];
+  offset: number;
   template: any[];
   regionsKey: symbol;
   patches?: Map<State, Instruction[]>;
@@ -107,6 +108,7 @@ export type AutomatonIteratorTarget = {
   init?: Instruction[];
   scope: Scope;
   type: AutomatonTargetEnum.Iterator;
+  readonly iterator: IteratorMeta;
 };
 
 export type AutomatonArrayTarget = {
@@ -117,8 +119,9 @@ export type AutomatonArrayTarget = {
   init?: Instruction[];
   scope: Scope;
   type: AutomatonTargetEnum.Array;
+  offset: number;
 
-  readonly iterators: IteratorMeta[];
+  iterators?: IteratorMeta[];
 };
 
 export type AutomatonObjectTarget = {

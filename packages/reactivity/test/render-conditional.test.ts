@@ -3,8 +3,77 @@ import { render } from '../lib/render';
 import { useState } from '../lib/state';
 import { JsonAutomaton } from '../lib/json-automaton';
 import { If } from '../lib/core/if';
+import { ForEach } from '../lib/core/for';
 
 describe('render if', () => {
+  it('resolves adjacent conditionals, lists and their footer at live offsets', async () => {
+    const left = useState(['a']);
+    const right = useState(['x']);
+    const first = useState(false);
+    const second = useState(true);
+    const footer = useState('old');
+    const root: any[] = [];
+    const sandbox = await render(
+      [
+        ForEach(left, (item) => item),
+        If(first, 'first'),
+        If(second, 'second'),
+        ForEach(right, (item) => item),
+        { footer },
+      ],
+      new JsonAutomaton(root)
+    );
+    const tail = root[0].at(-1);
+    await sandbox.update(left, ['a', 'b']);
+    await sandbox.update(first, true);
+    await sandbox.update(second, false);
+    await sandbox.update(right, ['y', 'z']);
+    await sandbox.update(footer, 'new');
+    expect(root).toStrictEqual([
+      ['a', 'b', 'first', 'y', 'z', { footer: 'new' }],
+    ]);
+    expect(root[0].at(-1)).toBe(tail);
+  });
+
+  it('accounts for conditional item widths during list reconciliation', async () => {
+    const rows = useState([1, 2, 3]);
+    const root: any[] = [];
+    const sandbox = await render(
+      [
+        'before',
+        ForEach(rows, (item) =>
+          If(
+            item.map((n) => n % 2 === 1),
+            item
+          )
+        ),
+        'after',
+      ],
+      new JsonAutomaton(root)
+    );
+    expect(root).toStrictEqual([['before', 1, 3, 'after']]);
+    await sandbox.update(rows, [2, 5, 4, 1, 7]);
+    expect(root).toStrictEqual([['before', 5, 1, 7, 'after']]);
+    await sandbox.update(rows, []);
+    expect(root).toStrictEqual([['before', 'after']]);
+  });
+
+  it('streams the ready part of a visible body while its sibling is pending', async () => {
+    let resolve!: (value: string) => void;
+    const pending = new Promise<string>((done) => {
+      resolve = done;
+    });
+    const root: any[] = [];
+    const rendering = render(
+      If(useState(true), ['first', pending]),
+      new JsonAutomaton(root)
+    );
+    expect(root).toStrictEqual([['first']]);
+    resolve('second');
+    await rendering;
+    expect(root).toStrictEqual([['first', 'second']]);
+  });
+
   it('true branch sync', () => {
     // prepare view
     const view = If(useState(true), 'conditional view');

@@ -4,11 +4,10 @@ import { AutomatonObjectTarget, AutomatonTarget } from './target';
 
 export interface Automaton {
   currentTarget: AutomatonTarget;
-  appendArray(position?: ArrayPosition): AutomatonTarget;
+  appendArray(): AutomatonTarget;
   appendObject(
     type?: string,
-    eventsObject?: Record<string, Function>,
-    position?: ArrayPosition
+    eventsObject?: Record<string, Function>
   ): AutomatonObjectTarget;
   appendText(content: ITextNode['nodeValue']): void;
   appendValue<T>(stateValue?: T, position?: ArrayPosition): Program | void;

@@ -55,8 +55,8 @@ export interface JumpInstruction {
 }
 
 export interface ArrayPosition {
-  offset: number;
-  iterators?: readonly IteratorMeta[];
+  readonly offset: number;
+  readonly iterators?: readonly IteratorMeta[];
 }
 
 export interface UpdateArrayInstruction extends ArrayPosition {
@@ -87,11 +87,13 @@ export enum InstructionEnum {
 export interface IteratorMeta {
   offset: number;
   regionsKey: symbol;
+
+  iterators?: IteratorMeta[];
 }
 interface MoveToIteratorInstruction {
   type: InstructionEnum.MoveToIterator;
   iterator: IteratorMeta;
-  iterators: readonly IteratorMeta[];
+  iterators?: readonly IteratorMeta[];
 }
 
 export type Region<T = any> = {

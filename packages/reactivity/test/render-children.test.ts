@@ -177,19 +177,14 @@ describe('render children', () => {
     const root: any[] = [];
     const sandbox = await render(view, new JsonAutomaton(root));
 
-    expect(root).toEqual([1, 2, 3]);
+    expect(root).toEqual([[1, 2, 3]]);
 
     sandbox.update(visible, false);
 
-    expect(root).toEqual([1, 3]);
+    expect(root).toEqual([[1, 3]]);
 
     sandbox.update(visible, true);
 
-    expect(root).toEqual([
-      {
-        type: 'object as container',
-        [children]: [1, 2, 3],
-      },
-    ]);
+    expect(root).toEqual([[1, 2, 3]]);
   });
 });
