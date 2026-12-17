@@ -99,7 +99,6 @@ export type AutomatonIteratorTarget = {
   list: Lense;
   item: ItemState;
   traversal: Instruction[];
-  // output: any[];
   offset: number;
   template: any[];
   regionsKey: symbol;

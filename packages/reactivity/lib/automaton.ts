@@ -1,5 +1,4 @@
-import { ArrayPosition, Program } from './program';
-import { Lense } from './state';
+import { Program } from './program';
 import { AutomatonObjectTarget, AutomatonTarget } from './target';
 
 export interface Automaton {
@@ -10,7 +9,7 @@ export interface Automaton {
     eventsObject?: Record<string, Function>
   ): AutomatonObjectTarget;
   appendText(content: ITextNode['nodeValue']): void;
-  appendValue<T>(stateValue?: T, position?: ArrayPosition): Program | void;
+  appendValue<T>(stateValue?: T): Program | void;
   pushChildren(): AutomatonTarget;
   selectProperty(prop: string): void;
 }

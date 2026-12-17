@@ -2,12 +2,7 @@ import { Automaton, popScope as popTarget } from './automaton';
 import { Conditional } from './core/if';
 import { ForEachComponent } from './core/for';
 import { Sandbox } from './sandbox';
-import {
-  isLense,
-  ItemState,
-  resolveRootState,
-  State,
-} from './state';
+import { isLense, ItemState, resolveRootState, State } from './state';
 import {
   events as objectEvents,
   type as objectType,
@@ -89,13 +84,9 @@ export function traverse(
       const { body, initial, expr: list } = curr;
 
       const iterScope = automaton.currentTarget.scope;
-      if (initial && !iterScope.enclosingItem) {
-        renderState.viewStack.push(
-          new InitializeState(resolveRootState(list), initial)
-        );
-      }
 
-      renderState.viewStack.push(popTarget);
+      renderState.viewStack.push(() => sandbox.popIterator(initial));
+
 
       const iterState = new ItemState<any>(iterScope, list);
       sandbox.pushIterator(list, iterState);

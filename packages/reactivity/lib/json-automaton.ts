@@ -22,7 +22,7 @@ export type ObjectEvents = Record<string, Function>;
 export class JsonAutomaton implements Automaton {
   public currentTarget: AutomatonTarget;
   constructor(
-    rootOutput: AutomatonObject | any[],
+    public rootOutput: AutomatonObject | any[],
     public scope: Scope = RootScope
   ) {
     if (rootOutput instanceof Array)
@@ -33,7 +33,6 @@ export class JsonAutomaton implements Automaton {
         patches: new Map(),
         scope,
         type: AutomatonTargetEnum.Array,
-        iterators: [],
       };
     else {
       this.currentTarget = {

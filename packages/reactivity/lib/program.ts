@@ -21,14 +21,16 @@ export interface ReconcileInstruction {
   regionsKey: symbol;
   source: symbol;
   key: symbol;
-  break: number;
+  // break: number;
   template: any[];
+  loopBody: Instruction[];
 }
 
 export interface IterateInstruction {
-  break: number;
+  // break: number;
   type: InstructionEnum.Iterate;
   regionsKey: symbol;
+  loopBody: Instruction[];
   key: symbol;
 }
 export interface ReadInstruction {
