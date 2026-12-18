@@ -30,13 +30,14 @@ import {
 const EMPTY: readonly any[] = [];
 
 export class Sandbox {
-  popIterator(items?: any[] | void): any {
+  popIterator(items?: any[] | void): Promise<any> | void {
     const { currentTarget: prevTarget } = this.automaton;
 
     if (prevTarget.type !== AutomatonTargetEnum.Iterator) {
       throw Error('Cannot push items on non-iterator target');
     }
     this.popTarget();
+    const { currentTarget: parentTarget } = this.automaton;
 
     if (items) {
       const { item: itemState, template, regionsKey } = prevTarget;
@@ -46,52 +47,62 @@ export class Sandbox {
       this.rootValues[regionsKey] = regions;
 
       const itemPatches = prevTarget.patches?.get(itemState);
+      const iterator = items[Symbol.iterator]();
 
-      for (const item of items) {
-        const region: Region = {
-          key: item,
-          [itemState.key]: item,
-          length: template.length,
-        };
+      const appendClone = (clone: any[]) => {
+        switch (parentTarget.type) {
+          case AutomatonTargetEnum.Array:
+            parentTarget.output.push(...clone);
+            break;
+          case AutomatonTargetEnum.Iterator:
+            parentTarget.template.push(...clone);
+            parentTarget.offset += prevTarget.offset;
+            break;
+          default:
+            throw Error(
+              'Cannot append elements to target of type ' + parentTarget.type
+            );
+        }
+      };
 
-        regions.push(region);
-
-        const clone = template.map(cloneTemplateItem);
-
-        if (itemPatches) {
-          const exec: ExecuteState = {
-            currentOutput: clone,
-            memory: {},
-            values: region,
-            valuesStack: [this.rootValues],
-            outputStack: [],
-            instructionIdx: 0,
-            offset: 0,
+      const processItems = (): Promise<void> | void => {
+        for (let next = iterator.next(); !next.done; next = iterator.next()) {
+          const item = next.value;
+          const region: Region = {
+            key: item,
+            [itemState.key]: item,
+            length: template.length,
           };
 
-          this.execute(itemPatches, exec, item);
+          regions.push(region);
+
+          const clone = template.map(cloneTemplateItem);
+
+          if (itemPatches) {
+            const exec: ExecuteState = {
+              currentOutput: clone,
+              memory: {},
+              values: region,
+              valuesStack: [this.rootValues],
+              outputStack: [],
+              instructionIdx: 0,
+              offset: 0,
+            };
+
+            const res = this.execute(itemPatches, exec, item);
+            if (res instanceof Promise) {
+              return res.then(() => {
+                appendClone(clone);
+                return processItems();
+              });
+            }
+          }
+
+          appendClone(clone);
         }
+      };
 
-        // append
-        this.append(clone);
-      }
-    }
-  }
-
-  append(elements: any[]): void {
-    const { currentTarget } = this.automaton;
-
-    switch (currentTarget.type) {
-      case AutomatonTargetEnum.Array:
-        currentTarget.output.push(...elements);
-        break;
-      case AutomatonTargetEnum.Iterator:
-        currentTarget.template.push(...elements);
-        break;
-      default:
-        throw Error(
-          'Cannot append elements to target of type ' + currentTarget.type
-        );
+      return processItems();
     }
   }
 
@@ -613,7 +624,10 @@ export class Sandbox {
 
           exec.valuesStack.push(exec.values);
 
-          const regions = (exec.values[instruction.regionsKey] ??= []);
+          const regions: Region[] =
+            execValue(exec, instruction.regionsKey) ??
+            (exec.values[instruction.regionsKey] ??= []);
+
           const operations = reconcile(currentValue ?? [], regions, {
             length: instruction.template.length,
             offset: exec.offset ?? 0,

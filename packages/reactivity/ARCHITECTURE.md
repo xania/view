@@ -25,6 +25,11 @@ Rendering exposes each ready prefix of the view as traversal proceeds. If a
 visible while the promise is pending. Traversal can resume with the remaining
 siblings when the promise resolves.
 
+Initial iterator items execute sequentially. Each item's patch execution must
+finish before its clone is appended to the parent target and the next item is
+processed. Synchronous items remain synchronous; a pending item pauses traversal
+while leaving the completed prefix visible.
+
 **An iterator's initial offset is its position in the output when no dynamic
 data is present.** Earlier iterators contribute zero items to this calculation,
 even if they have already emitted items during streaming. For example,
