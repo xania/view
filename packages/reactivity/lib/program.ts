@@ -13,7 +13,8 @@ export type Instruction =
   | PushIndexInstruction
   | ReconcileInstruction
   | IterateInstruction
-  | MoveToIteratorInstruction;
+  | MoveToIteratorInstruction
+  | PushOutputInstruction;
 
 export interface ReconcileInstruction {
   itemKey: symbol;
@@ -79,6 +80,7 @@ export enum InstructionEnum {
   UpdateArray = 'UpdateArray',
   UpdateObject = 'UpdateObject',
   PopOutput = 'PopOutput',
+  PushOutput = 'PushOutput',
   PushChildren = 'PushChildren',
   PushProperty = 'PushProperty',
   PushIndex = 'PushIndex',
@@ -121,4 +123,9 @@ interface PushIndexInstruction {
   type: InstructionEnum.PushIndex;
   offset: number;
   iterators?: readonly IteratorMeta[];
+}
+
+interface PushOutputInstruction {
+  type: InstructionEnum.PushOutput;
+  output: any;
 }

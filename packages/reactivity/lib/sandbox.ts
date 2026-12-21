@@ -382,6 +382,14 @@ export class Sandbox {
         if (state.scope.level <= currentTarget.scope.level) {
           if (currentTarget.type === AutomatonTargetEnum.Iterator) {
             const program: Instruction[] = [
+              {
+                type: InstructionEnum.PushOutput,
+                output: currentTarget.template,
+              },
+              ...updates,
+              {
+                type: InstructionEnum.PopOutput,
+              },
               ...currentTarget.traversal,
               {
                 type: InstructionEnum.Iterate,
@@ -542,6 +550,10 @@ export class Sandbox {
 
         case InstructionEnum.PopOutput:
           popFromStack(exec);
+          break;
+
+        case InstructionEnum.PushOutput:
+          pushToStack(exec, instruction.output);
           break;
 
         case InstructionEnum.PushProperty:
