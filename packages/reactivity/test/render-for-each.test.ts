@@ -102,6 +102,9 @@ describe('render list', () => {
 
     // assert
     expect(root).toStrictEqual(['root', 456, 456, 456]);
+
+    sandbox.update(values, [1, 2, 3, 4]);
+    expect(root).toStrictEqual(['root', 456, 456, 456, 456]);
   });
 
   it('foreach external state with sibling foreach', async () => {

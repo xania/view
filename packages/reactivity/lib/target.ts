@@ -93,6 +93,7 @@ export type AutomatonConditionalTarget = {
   init?: Instruction[];
   scope: Scope;
   type: AutomatonTargetEnum.Conditional;
+  values: Record<symbol, any>;
 };
 
 export type AutomatonIteratorTarget = {
@@ -108,6 +109,8 @@ export type AutomatonIteratorTarget = {
   scope: Scope;
   type: AutomatonTargetEnum.Iterator;
   readonly iterator: IteratorMeta;
+
+  values: Record<symbol, any>;
 };
 
 export type AutomatonArrayTarget = {
@@ -119,6 +122,8 @@ export type AutomatonArrayTarget = {
   scope: Scope;
   type: AutomatonTargetEnum.Array;
   offset: number;
+
+  values: Record<symbol, any>;
 
   iterators?: IteratorMeta[];
 };
@@ -132,6 +137,7 @@ export type AutomatonObjectTarget = {
   init?: Instruction[];
   scope: Scope;
   type: AutomatonTargetEnum.Object;
+  values: Record<symbol, any>;
 };
 
 type RegionFrame = Record<symbol, any> & { key: string };

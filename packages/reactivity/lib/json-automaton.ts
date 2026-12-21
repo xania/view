@@ -23,7 +23,8 @@ export class JsonAutomaton implements Automaton {
   public currentTarget: AutomatonTarget;
   constructor(
     public rootOutput: AutomatonObject | any[],
-    public scope: Scope = RootScope
+    public scope: Scope = RootScope,
+    public rootValues: Record<symbol, any> = {}
   ) {
     if (rootOutput instanceof Array)
       this.currentTarget = {
@@ -33,6 +34,7 @@ export class JsonAutomaton implements Automaton {
         patches: new Map(),
         scope,
         type: AutomatonTargetEnum.Array,
+        values: rootValues,
       };
     else {
       this.currentTarget = {
@@ -41,6 +43,7 @@ export class JsonAutomaton implements Automaton {
         patches: new Map(),
         scope,
         type: AutomatonTargetEnum.Object,
+        values: rootValues,
       };
     }
   }
@@ -78,6 +81,7 @@ export class JsonAutomaton implements Automaton {
       traversal: this.append(currentTarget, newObject) ?? [],
       scope: currentTarget.scope,
       type: AutomatonTargetEnum.Object,
+      values: currentTarget.values,
     };
   }
 
@@ -109,6 +113,7 @@ export class JsonAutomaton implements Automaton {
       scope: this.currentTarget.scope,
       type: AutomatonTargetEnum.Array,
       iterators: [],
+      values: currentTarget.values,
     };
   }
 
@@ -178,6 +183,7 @@ export class JsonAutomaton implements Automaton {
       traversal: this.append(currentTarget, copy) ?? [],
       scope: currentTarget.scope,
       iterators: [],
+      values: currentTarget.values,
     };
   }
 

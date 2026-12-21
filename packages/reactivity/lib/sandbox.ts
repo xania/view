@@ -1,7 +1,12 @@
 import { Automaton } from './automaton';
 import { UpdateCommand } from './commands/update';
 import { reconcile } from './core/reconcile';
-import { concatOptimized, appendStateRead, children } from './json-automaton';
+import {
+  concatOptimized,
+  appendStateRead,
+  children,
+  JsonAutomaton,
+} from './json-automaton';
 import { events } from './json-automaton';
 import {
   InstructionEnum,
@@ -30,6 +35,8 @@ import {
 const EMPTY: readonly any[] = [];
 
 export class Sandbox {
+  constructor(public automaton: JsonAutomaton) {}
+
   popIterator(items?: any[] | void): Promise<any> | void {
     const { currentTarget: prevTarget } = this.automaton;
 
@@ -39,12 +46,20 @@ export class Sandbox {
     this.popTarget();
     const { currentTarget: parentTarget } = this.automaton;
 
+    if (
+      parentTarget.type !== AutomatonTargetEnum.Array &&
+      parentTarget.type !== AutomatonTargetEnum.Iterator
+    ) {
+      throw Error(`Unexpected parent target '${parentTarget.type}'`);
+    }
+
     if (items) {
       const { item: itemState, template, regionsKey } = prevTarget;
 
       const regions: Region[] = [];
+      const values = (parentTarget.values ??= {});
 
-      this.rootValues[regionsKey] = regions;
+      values[regionsKey] = regions;
 
       const itemPatches = prevTarget.patches?.get(itemState);
       const iterator = items[Symbol.iterator]();
@@ -59,11 +74,11 @@ export class Sandbox {
             parentTarget.offset += prevTarget.offset;
             break;
           default:
-            throw Error(
-              'Cannot append elements to target of type ' + parentTarget.type
-            );
+            throw Error('Cannot append elements to target');
         }
       };
+
+      const valuesStack = [parentTarget.values];
 
       const processItems = (): Promise<void> | void => {
         for (let next = iterator.next(); !next.done; next = iterator.next()) {
@@ -83,7 +98,7 @@ export class Sandbox {
               currentOutput: clone,
               memory: {},
               values: region,
-              valuesStack: [this.rootValues],
+              valuesStack: valuesStack,
               outputStack: [],
               instructionIdx: 0,
               offset: 0,
@@ -140,6 +155,7 @@ export class Sandbox {
       template: [],
       offset: 0,
       regionsKey,
+      values: {}, // template values
       traversal: [
         {
           type: InstructionEnum.MoveToIterator,
@@ -161,8 +177,6 @@ export class Sandbox {
   }
   public targetStack: AutomatonTarget[] = [];
 
-  constructor(public automaton: Automaton) {}
-
   pushConditional(visible: Lense<boolean>, initial: boolean | undefined) {
     const { automaton } = this;
     const { currentTarget } = automaton;
@@ -179,6 +193,7 @@ export class Sandbox {
       traversal: [],
       scope: currentTarget.scope,
       type: AutomatonTargetEnum.Conditional,
+      values: currentTarget.values,
     };
 
     const currentPatches = (currentTarget.patches ??= new Map<
@@ -260,15 +275,14 @@ export class Sandbox {
     const newValue =
       command.value instanceof Function
         ? mapValue(
-            this.rootValues[command.state.key] ?? command.state.initial,
+            this.automaton.rootValues[command.state.key] ??
+              command.state.initial,
             command.value
           )
         : command.value;
 
     return this.update(command.state, newValue);
   };
-
-  public rootValues: Record<symbol, any> = {};
 
   pushArray(): boolean | void {
     const nextTarget = this.automaton.appendArray();
@@ -326,6 +340,8 @@ export class Sandbox {
         }
       }
 
+      const values = (parentTarget.values ??= {});
+
       const listProgram = appendStateRead(currentTarget.list, []);
       listProgram.push(
         ...currentTarget.traversal,
@@ -338,6 +354,7 @@ export class Sandbox {
           template: currentTarget.template,
           itemKey: itemState.key,
           loopBody: loopBody,
+          values,
         }
         // ...loopBody,
         // { type: InstructionEnum.Jump, steps: -loopBody.length - 2 },
@@ -354,6 +371,8 @@ export class Sandbox {
       while (depth--) {
         parentInit.push({ type: InstructionEnum.PopOutput });
       }
+
+      parentTarget.values = currentTarget.values;
     }
 
     if (patches) {
@@ -407,7 +426,7 @@ export class Sandbox {
     newValue: Value<T>,
     initialize: boolean = false
   ): void | Promise<void> {
-    const { rootValues } = this;
+    const { rootValues } = this.automaton;
     const oldValue = rootValues[state.key];
     const patches = this.automaton.currentTarget.patches;
 

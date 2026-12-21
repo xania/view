@@ -24,6 +24,7 @@ export interface ReconcileInstruction {
   // break: number;
   template: any[];
   loopBody: Instruction[];
+  values?: Record<symbol, any>;
 }
 
 export interface IterateInstruction {
