@@ -111,7 +111,6 @@ export class Sandbox {
               values: region,
               valuesStack: valuesStack,
               outputStack: [],
-              instructionIdx: 0,
               offset: 0,
             };
 
@@ -493,18 +492,17 @@ export class Sandbox {
   execute(
     program: Program,
     exec: ExecuteState,
-    currentValue?: any
+    currentValue?: any,
+    start = 0
   ): void | Promise<void> {
-    let memory: Record<symbol, any> | undefined = exec?.memory;
-
     if (currentValue instanceof Promise) {
       return currentValue.then((resolved) => {
-        return this.execute(program, exec, resolved);
+        return this.execute(program, exec, resolved, start);
       });
     }
 
     for (
-      let instructionIdx = exec?.instructionIdx ?? 0;
+      let instructionIdx = start;
       instructionIdx < program.length;
       instructionIdx++
     ) {
@@ -618,62 +616,33 @@ export class Sandbox {
             iteratorWidth(iterators, exec.values, iterator.offset, iterator);
           break;
 
-        case InstructionEnum.Iterate:
-          const iterateRegions: Region[] | undefined = execValue(
-            exec,
-            instruction.regionsKey
-          );
-
-          let prevRegion: Region | undefined;
+        case InstructionEnum.Iterate: {
+          const regions: Region[] =
+            execValue(exec, instruction.regionsKey) ?? [];
           exec.valuesStack.push(exec.values);
-          for (const region of iterateRegions ?? []) {
-            exec.offset = (exec.offset ?? 0) + (prevRegion?.length ?? 0);
+          const pending = runSequentially(regions, (region, index) => {
+            if (index > 0) {
+              exec.offset = (exec.offset ?? 0) + regions[index - 1].length;
+            }
             exec.values = region;
-
-            this.execute(instruction.loopBody, exec, region.key);
-
-            prevRegion = region;
+            return this.execute(instruction.loopBody, exec, region.key);
+          });
+          if (pending) {
+            return pending.then(() => {
+              exec.values = exec.valuesStack.pop();
+              return this.execute(
+                program,
+                exec,
+                currentValue,
+                instructionIdx + 1
+              );
+            });
           }
           exec.values = exec.valuesStack.pop();
-
-          // const key = instruction.key;
-          // let cursor: { regions: Region[]; index: number } = exec.memory[key];
-          // if (!cursor) {
-          //   const regions: Region[] | undefined = execValue(
-          //     exec,
-          //     instruction.regionsKey
-          //   );
-          //   if (!regions?.length) {
-          //     instructionIdx += instruction.break;
-          //     break;
-          //   }
-          //   cursor = exec.memory[key] = { regions, index: 0 };
-          //   exec.valuesStack.push(exec.values);
-          // } else {
-          //   exec.offset =
-          //     (exec.offset ?? 0) + cursor.regions[cursor.index].length;
-          //   cursor.index++;
-          // }
-          // if (cursor.index < cursor.regions.length) {
-          //   exec.values = cursor.regions[cursor.index];
-          // } else {
-          //   delete exec.memory[key];
-          //   exec.values = exec.valuesStack.pop();
-          //   instructionIdx += instruction.break;
-          // }
           break;
+        }
 
-        case InstructionEnum.Reconcile:
-          // const { currentTarget } = this.automaton;
-          // if (currentTarget.type !== AutomatonTargetEnum.Array) {
-          //   throw Error(
-          //     ' Reconcile instruction can only be executed on an array target, found ' +
-          //       currentTarget.type
-          //   );
-          // }
-
-          exec.valuesStack.push(exec.values);
-
+        case InstructionEnum.Reconcile: {
           const regions: Region[] =
             execValue(exec, instruction.regionsKey) ??
             (exec.values[instruction.regionsKey] ??= []);
@@ -683,107 +652,46 @@ export class Sandbox {
             offset: exec.offset ?? 0,
             itemKey: instruction.itemKey,
           });
-          for (const operation of operations) {
-            if (operation.type === 'insert') {
-              const { index, offset: insertOffset } = operation;
-              const clone = instruction.template.map(cloneTemplateItem);
-              const region = regions[index];
-              region.length = clone.length;
-              exec.values = region;
-              exec.currentOutput.splice(insertOffset, 0, ...clone);
-              exec.offset = insertOffset;
-
-              this.execute(instruction.loopBody, exec, operation.value);
-              // exec.offset = insertOffset;
-            } else if (operation.type === 'update') {
-              const { value, index, offset: updateOffset } = operation;
-              const region = regions[index];
-              exec.offset = updateOffset;
-              exec.values = region;
-
-              this.execute(instruction.loopBody, exec, value);
-            } else if (operation.type === 'remove') {
-              const { offset: removeOffset, length: regionLength } = operation;
-              exec.currentOutput.splice(removeOffset, regionLength);
-            } else if (operation.type === 'move') {
+          exec.valuesStack = [...exec.valuesStack, exec.values];
+          const pending = runSequentially(operations, (operation) => {
+            if (operation.type === 'remove') {
+              exec.currentOutput.splice(operation.offset, operation.length);
+              return;
+            }
+            if (operation.type === 'move') {
               const { to, fromOffset, toOffset } = operation;
-              const region = regions[to];
               const items = exec.currentOutput.splice(
                 fromOffset,
-                region.length
+                regions[to].length
               );
               exec.currentOutput.splice(toOffset, 0, ...items);
+              return;
             }
+
+            const region = regions[operation.index];
+            if (operation.type === 'insert') {
+              const clone = instruction.template.map(cloneTemplateItem);
+              region.length = clone.length;
+              exec.currentOutput.splice(operation.offset, 0, ...clone);
+            }
+            exec.values = region;
+            exec.offset = operation.offset;
+            return this.execute(instruction.loopBody, exec, operation.value);
+          });
+          if (pending) {
+            return pending.then(() => {
+              popFromStack(exec);
+              return this.execute(
+                program,
+                exec,
+                currentValue,
+                instructionIdx + 1
+              );
+            });
           }
-
           popFromStack(exec);
-
-          // const reconciliation: {
-          //   regions: Region[];
-          //   operations: ReconcileOperation[];
-          //   index: number;
-          // } = (memory[reconcileKey] ??= (() => {
-          //   const regions: Region[] = (exec.values[instruction.regionsKey] ??=
-          //     []);
-          //   exec.valuesStack.push(exec.
-
-          //   );
-          //   return {
-          //     regions,
-          //     index: 0,
-          //     operations: reconcile(currentValue ?? [], regions, {
-          //       length: instruction.template.length,
-          //       offset: exec.offset ?? 0,
-          //       itemKey: instruction.itemKey,
-          //     }),
-          //   };
-          // })());
-
-          // while (true) {
-          //   const operation = reconciliation.operations[reconciliation.index++];
-          //   if (!operation) {
-          //     memory[reconcileKey] = null;
-          //     instructionIdx += instruction.break;
-          //     exec.values = exec.valuesStack.pop();
-          //     break;
-          //   }
-
-          //   if (operation.type === 'insert') {
-          //     const { index, offset: insertOffset } = operation;
-          //     const clone = instruction.template.map(cloneTemplateItem);
-          //     const region = reconciliation.regions[index];
-
-          //     exec.currentOutput.splice(insertOffset, 0, ...clone);
-          //     exec.offset = insertOffset;
-          //     exec.values = region;
-
-          //     break;
-          //   } else if (operation.type === 'update') {
-          //     const { value, index, offset: updateOffset } = operation;
-          //     const region = reconciliation.regions[index];
-          //     region.key = value;
-          //     exec.offset = updateOffset;
-          //     exec.values = region;
-
-          //     break;
-          //   } else if (operation.type === 'remove') {
-          //     const { offset: removeOffset, length: regionLength } = operation;
-          //     exec.currentOutput.splice(removeOffset, regionLength);
-          //   } else if (operation.type === 'move') {
-          //     const { to, fromOffset, toOffset } = operation;
-
-          //     const region = reconciliation.regions[to];
-
-          //     const items = exec.currentOutput.splice(
-          //       fromOffset,
-          //       region.length
-          //     );
-
-          //     exec.currentOutput.splice(toOffset, 0, ...items);
-          //   }
-          // }
-
           break;
+        }
 
         default:
           const unsupportedType = InstructionEnum[type];
@@ -793,18 +701,32 @@ export class Sandbox {
 
       if (currentValue instanceof Promise) {
         return currentValue.then((resolved) => {
-          exec.instructionIdx = instructionIdx + 1;
-          return this.execute(program, exec, resolved);
+          return this.execute(program, exec, resolved, instructionIdx + 1);
         });
       }
     }
   }
 }
 
+// Keep synchronous patches synchronous and pause before reusing the item frame.
+function runSequentially<T>(
+  items: readonly T[],
+  visit: (item: T, index: number) => void | Promise<void>
+): void | Promise<void> {
+  let index = 0;
+  function next(): void | Promise<void> {
+    while (index < items.length) {
+      const current = index++;
+      const pending = visit(items[current], current);
+      if (pending) return pending.then(next);
+    }
+  }
+  return next();
+}
+
 export interface ExecuteState {
   offset?: number;
   currentOutput: any;
-  instructionIdx?: number;
   memory: Record<symbol, any>;
   outputStack?: Array<{
     valuesStack: any[];

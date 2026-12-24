@@ -565,6 +565,58 @@ describe('render list', () => {
     ]);
   });
 
+  it('finishes async updates and insertions before patching the footer', async () => {
+    const rows = useState([1]);
+    const root: any[] = [];
+    let release!: (value: number) => void;
+    const pending = new Promise<number>((resolve) => {
+      release = resolve;
+    });
+    const sandbox = await render(
+      [
+        ForEach(rows, (row) => ({
+          value: row.map((n) => (n === 2 ? pending : Promise.resolve(n))),
+        })),
+        rows.map((items) => items.length),
+      ],
+      new JsonAutomaton(root)
+    );
+
+    const update = sandbox.update(rows, [2, 3]);
+    expect(root).toStrictEqual([[{ value: 1 }, 1]]);
+    release(2);
+    await update;
+    expect(root).toStrictEqual([[{ value: 2 }, { value: 3 }, 2]]);
+  });
+
+  it('awaits async external state patches for every item and sibling', async () => {
+    const label = useState('old');
+    const root: any[] = [];
+    const sandbox = await render(
+      [
+        ForEach(useState([1, 2]), {
+          text: label.map((value) => Promise.resolve(value)),
+        }),
+        label,
+      ],
+      new JsonAutomaton(root)
+    );
+
+    await sandbox.update(label, 'new');
+    expect(root).toStrictEqual([[{ text: 'new' }, { text: 'new' }, 'new']]);
+  });
+
+  it('rejects the update when an async item patch fails', async () => {
+    const rows = useState<number[]>([]);
+    const failure = new Error('item failed');
+    const sandbox = await render(
+      ForEach(rows, (row) => row.map(() => Promise.reject(failure))),
+      new JsonAutomaton([])
+    );
+
+    await expect(sandbox.update(rows, [1])).rejects.toBe(failure);
+  });
+
   it('preserves item frames across reconcile churn', async () => {
     const values = useState([1, 2]);
     const view = ForEach(values, (v) => ({
