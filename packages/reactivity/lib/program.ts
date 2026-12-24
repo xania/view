@@ -128,4 +128,5 @@ interface PushIndexInstruction {
 interface PushOutputInstruction {
   type: InstructionEnum.PushOutput;
   output: any;
+  values: Record<symbol, any>;
 }

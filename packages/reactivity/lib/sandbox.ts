@@ -54,10 +54,18 @@ export class Sandbox {
     }
 
     if (items) {
-      const { item: itemState, template, regionsKey } = prevTarget;
+      const {
+        item: itemState,
+        template,
+        regionsKey,
+        values: prevValues,
+      } = prevTarget;
 
       const regions: Region[] = [];
       const values = (parentTarget.values ??= {});
+      for (const k of Reflect.ownKeys(prevValues)) {
+        values[k as symbol] = prevValues[k as symbol];
+      }
 
       values[regionsKey] = regions;
 
@@ -89,6 +97,9 @@ export class Sandbox {
             length: template.length,
           };
 
+          for (const k of Reflect.ownKeys(prevValues)) {
+            region[k as symbol] = [...prevValues[k as symbol]];
+          }
           regions.push(region);
 
           const clone = template.map(cloneTemplateItem);
@@ -151,7 +162,7 @@ export class Sandbox {
       list: list,
       item: item,
       iterator: iterator,
-      scope: currentTarget.scope.pushScope(item),
+      scope: item.scope,
       template: [],
       offset: 0,
       regionsKey,
@@ -363,7 +374,7 @@ export class Sandbox {
       parentPatches.get(listRootState)!.push(...listProgram);
 
       (parentTarget.init ??= []).push(...listProgram);
-    } else if (init && parentTarget.scope.enclosingItem) {
+    } else if (init) {
       const parentInit = (parentTarget.init ??= []);
       parentInit.push(...currentTarget.traversal, ...init);
 
@@ -372,7 +383,7 @@ export class Sandbox {
         parentInit.push({ type: InstructionEnum.PopOutput });
       }
 
-      parentTarget.values = currentTarget.values;
+      //      parentTarget.values = currentTarget.values;
     }
 
     if (patches) {
@@ -381,15 +392,20 @@ export class Sandbox {
 
         if (state.scope.level <= currentTarget.scope.level) {
           if (currentTarget.type === AutomatonTargetEnum.Iterator) {
-            const program: Instruction[] = [
+            const program: Instruction[] = [];
+
+            program.push(
               {
                 type: InstructionEnum.PushOutput,
                 output: currentTarget.template,
+                values: {},
               },
               ...updates,
               {
                 type: InstructionEnum.PopOutput,
-              },
+              }
+            );
+            program.push(
               ...currentTarget.traversal,
               {
                 type: InstructionEnum.Iterate,
@@ -397,8 +413,8 @@ export class Sandbox {
                 key: Symbol('cursor-key'),
                 loopBody: updates,
               },
-              { type: InstructionEnum.PopOutput },
-            ];
+              { type: InstructionEnum.PopOutput }
+            );
 
             if (parentPatches.has(state)) {
               const statePatches = parentPatches.get(state)!;
@@ -554,6 +570,9 @@ export class Sandbox {
 
         case InstructionEnum.PushOutput:
           pushToStack(exec, instruction.output);
+
+          exec.valuesStack = [...exec.valuesStack, exec.values];
+          exec.values = instruction.values;
           break;
 
         case InstructionEnum.PushProperty:
@@ -788,6 +807,7 @@ export interface ExecuteState {
   instructionIdx?: number;
   memory: Record<symbol, any>;
   outputStack?: Array<{
+    valuesStack: any[];
     offset?: number;
     output: any;
     values: Record<symbol, any>;
@@ -826,6 +846,7 @@ function pushToStack(state: ExecuteState, output: any) {
         output: state.currentOutput,
         values: state.values,
         offset: state.offset,
+        valuesStack: state.valuesStack,
       },
     ];
   } else {
@@ -833,6 +854,7 @@ function pushToStack(state: ExecuteState, output: any) {
       output: state.currentOutput,
       values: state.values,
       offset: state.offset,
+      valuesStack: state.valuesStack,
     });
   }
 
@@ -860,6 +882,7 @@ function popFromStack(state: ExecuteState) {
   state.currentOutput = frame.output;
   state.values = frame.values;
   state.offset = frame.offset;
+  state.valuesStack = frame.valuesStack;
 }
 
 export class ArrayFragment {

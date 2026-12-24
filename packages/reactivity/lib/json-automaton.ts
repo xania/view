@@ -1,10 +1,5 @@
 import { Automaton, ITextNode } from './automaton';
-import {
-  type ArrayPosition,
-  Instruction,
-  InstructionEnum,
-  type Program,
-} from './program';
+import { type Instruction, InstructionEnum, type Program } from './program';
 import { Func, ItemState, Lense, RootScope, Scope, State } from './state';
 import {
   AutomatonArrayTarget,

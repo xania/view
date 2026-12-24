@@ -146,13 +146,10 @@ function toArrow<S, T>(input: ArrowInput<S, T>): Arrow<S, T> {
 }
 
 export class Scope {
-  constructor(
-    public level: number,
-    public readonly enclosingItem?: ItemState
-  ) {}
+  constructor(public level: number) {}
 
-  pushScope(enclosingItem = this.enclosingItem) {
-    return new Scope(this.level + 1, enclosingItem);
+  pushScope() {
+    return new Scope(this.level + 1);
   }
 
   state<T>(): State<T>;

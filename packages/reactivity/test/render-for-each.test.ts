@@ -84,6 +84,21 @@ describe('render list', () => {
     expect(root).toStrictEqual(['root', 1, 2, 3]);
   });
 
+  it('uses the latest external state for the first insertion', async () => {
+    const items = useState<number[]>([]);
+    const label = useState('old');
+    const root: any[] = [];
+    const sandbox = await render(
+      ForEach(items, label),
+      new JsonAutomaton(root)
+    );
+
+    await sandbox.update(label, 'new');
+    await sandbox.update(items, [1]);
+
+    expect(root).toStrictEqual(['new']);
+  });
+
   it('foreach external state simple', async () => {
     // prepare view
     var values = useState([1, 2, 3]);
@@ -268,6 +283,28 @@ describe('render list', () => {
         labels: ['open', 'next'],
       },
     ]);
+  });
+
+  it('renders the outer item inside a nested list on initial render', () => {
+    const inner = useState([1]);
+    const view = ForEach(useState(['outer']), (item) => [ForEach(inner, item)]);
+    const root: any[] = [];
+
+    render(view, new JsonAutomaton(root));
+
+    expect(root).toStrictEqual([['outer']]);
+  });
+
+  it('removes an initially rendered nested item with a static body', async () => {
+    const inner = useState([1]);
+    const view = ForEach(useState([1]), [ForEach(inner, 'child')]);
+    const root: any[] = [];
+    const sandbox = await render(view, new JsonAutomaton(root));
+    expect(root).toStrictEqual([['child']]);
+
+    await sandbox.update(inner, []);
+
+    expect(root).toStrictEqual([[]]);
   });
 
   it('nested foreach basic', () => {

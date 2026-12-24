@@ -83,10 +83,10 @@ export function traverse(
     } else if (curr.constructor === ForEachComponent) {
       const { body, initial, expr: list } = curr;
 
-      const iterScope = automaton.currentTarget.scope;
+      const iterScope = automaton.currentTarget.scope.pushScope();
 
       renderState.viewStack.push(() => sandbox.popIterator(initial));
-
+      
 
       const iterState = new ItemState<any>(iterScope, list);
       sandbox.pushIterator(list, iterState);
