@@ -97,9 +97,7 @@ export class Sandbox {
             length: template.length,
           };
 
-          for (const k of Reflect.ownKeys(prevValues)) {
-            region[k as symbol] = cloneTemplateItem(prevValues[k as symbol]);
-          }
+          copyTemplateRegions(region, prevValues);
           regions.push(region);
 
           const clone = template.map(cloneTemplateItem);
@@ -350,8 +348,6 @@ export class Sandbox {
         }
       }
 
-      const values = (parentTarget.values ??= {});
-
       const listProgram = appendStateRead(currentTarget.list, []);
       listProgram.push(
         ...currentTarget.traversal,
@@ -364,7 +360,8 @@ export class Sandbox {
           template: currentTarget.template,
           itemKey: itemState.key,
           loopBody: loopBody,
-          values,
+          // Keep the live region arrays, excluding mapped values added later.
+          values: { ...currentTarget.values },
         }
         // ...loopBody,
         // { type: InstructionEnum.Jump, steps: -loopBody.length - 2 },
@@ -397,7 +394,7 @@ export class Sandbox {
               {
                 type: InstructionEnum.PushOutput,
                 output: currentTarget.template,
-                values: {},
+                values: currentTarget.values,
               },
               ...updates,
               {
@@ -671,6 +668,8 @@ export class Sandbox {
             const region = regions[operation.index];
             if (operation.type === 'insert') {
               const clone = instruction.template.map(cloneTemplateItem);
+              if (instruction.values)
+                copyTemplateRegions(region, instruction.values);
               region.length = clone.length;
               exec.currentOutput.splice(operation.offset, 0, ...clone);
             }
@@ -705,6 +704,12 @@ export class Sandbox {
         });
       }
     }
+  }
+}
+
+function copyTemplateRegions(region: Region, values: Record<symbol, any>) {
+  for (const key of Object.getOwnPropertySymbols(values)) {
+    region[key] = cloneTemplateItem(values[key]);
   }
 }
 

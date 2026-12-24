@@ -412,6 +412,13 @@ describe('render list', () => {
       ['C', 2, 3, '|', 2, 3],
       ['A', 2, 3, '|', 2, 3],
     ]);
+
+    await sandbox.update(source, { values: [4] });
+    expect(root).toStrictEqual([
+      ['B', 4, '|', 4],
+      ['C', 4, '|', 4],
+      ['A', 4, '|', 4],
+    ]);
   });
 
   it('foreach item state with async values', async () => {
