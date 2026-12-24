@@ -98,7 +98,7 @@ export class Sandbox {
           };
 
           for (const k of Reflect.ownKeys(prevValues)) {
-            region[k as symbol] = [...prevValues[k as symbol]];
+            region[k as symbol] = cloneTemplateItem(prevValues[k as symbol]);
           }
           regions.push(region);
 
