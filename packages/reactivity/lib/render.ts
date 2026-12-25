@@ -77,8 +77,7 @@ export function traverse(
       automaton.appendText(curr);
     } else if (curr.constructor === Conditional) {
       const { expr, visible } = curr;
-      sandbox.pushConditional(expr, visible);
-      renderState.viewStack.push(popTarget);
+      renderState.viewStack.push(sandbox.pushConditional(expr, visible));
       renderState.viewStack.push(curr.body);
     } else if (curr.constructor === ForEachComponent) {
       const { body, initial, expr: list } = curr;

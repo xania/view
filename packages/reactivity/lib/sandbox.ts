@@ -1,12 +1,7 @@
 import { Automaton } from './automaton';
 import { UpdateCommand } from './commands/update';
 import { reconcile } from './core/reconcile';
-import {
-  concatOptimized,
-  appendStateRead,
-  children,
-  JsonAutomaton,
-} from './json-automaton';
+import { concatOptimized, appendStateRead, children } from './json-automaton';
 import { events } from './json-automaton';
 import {
   InstructionEnum,
@@ -24,18 +19,24 @@ import {
   Value,
 } from './state';
 import {
-  AutomatonConditionalTarget,
-  AutomatonIteratorTarget,
   AutomatonTarget,
   AutomatonTargetEnum,
   cloneTemplateItem,
-  ConditionalOutput,
 } from './target';
 
 const EMPTY: readonly any[] = [];
 
+interface ConditionalRegion {
+  length: number;
+  hidden?: any[];
+}
+
 export class Sandbox {
-  constructor(public automaton: JsonAutomaton) {}
+  private readonly rootValues: Record<symbol, any>;
+
+  constructor(public automaton: Automaton) {
+    this.rootValues = automaton.currentTarget.values;
+  }
 
   popIterator(items?: any[] | void): Promise<any> | void {
     const { currentTarget: prevTarget } = this.automaton;
@@ -62,12 +63,7 @@ export class Sandbox {
       } = prevTarget;
 
       const regions: Region[] = [];
-      const values = (parentTarget.values ??= {});
-      for (const k of Reflect.ownKeys(prevValues)) {
-        values[k as symbol] = prevValues[k as symbol];
-      }
-
-      values[regionsKey] = regions;
+      parentTarget.values[regionsKey] = regions;
 
       const itemPatches = prevTarget.patches?.get(itemState);
       const iterator = items[Symbol.iterator]();
@@ -79,7 +75,6 @@ export class Sandbox {
             break;
           case AutomatonTargetEnum.Iterator:
             parentTarget.template.push(...clone);
-            parentTarget.offset += prevTarget.offset;
             break;
           default:
             throw Error('Cannot append elements to target');
@@ -112,7 +107,7 @@ export class Sandbox {
               offset: 0,
             };
 
-            const res = this.execute(itemPatches, exec, item);
+            const res = this.executeItem(itemPatches, exec, region);
             if (res instanceof Promise) {
               return res.then(() => {
                 appendClone(clone);
@@ -129,101 +124,78 @@ export class Sandbox {
     }
   }
 
-  pushIterator(list: Lense, item: ItemState) {
-    const { targetStack, automaton } = this;
-    const { currentTarget } = automaton;
+  public targetStack: AutomatonTarget[] = [];
 
+  private registerRegion() {
+    const { currentTarget } = this.automaton;
     if (
       currentTarget.type !== AutomatonTargetEnum.Array &&
       currentTarget.type !== AutomatonTargetEnum.Iterator
     ) {
-      throw Error('Cannot push iterator on non-array target');
+      throw Error('A dynamic region requires an array or iterator target');
     }
 
-    targetStack.push(currentTarget);
-
-    const regionsKey = Symbol('iterator-regions');
-
+    const owner =
+      currentTarget.type === AutomatonTargetEnum.Iterator
+        ? currentTarget.iterator
+        : currentTarget;
+    const iterators = (owner.iterators ??= []);
     const iterator = {
       offset: currentTarget.offset,
-      regionsKey,
+      regionsKey: Symbol('regions'),
     };
+    iterators.push(iterator);
+    return { parent: currentTarget, position: { iterator, iterators } };
+  }
 
-    const parentIterators =
-      currentTarget.type === AutomatonTargetEnum.Iterator
-        ? currentTarget.iterator.iterators
-        : currentTarget.iterators;
-
-    const nextTarget: AutomatonIteratorTarget = {
+  pushIterator(list: Lense, item: ItemState) {
+    const { position } = this.registerRegion();
+    this.pushTarget({
       type: AutomatonTargetEnum.Iterator,
-      list: list,
-      item: item,
-      iterator: iterator,
+      list,
+      item,
+      iterator: position.iterator,
       scope: item.scope,
       template: [],
       offset: 0,
-      regionsKey,
-      values: {}, // template values
-      traversal: [
-        {
-          type: InstructionEnum.MoveToIterator,
-          iterator,
-          iterators: parentIterators,
-        },
-      ],
-    };
-
-    if (parentIterators) {
-      parentIterators.push(iterator);
-    } else if (currentTarget.type === AutomatonTargetEnum.Iterator) {
-      currentTarget.iterator.iterators = [iterator];
-    } else {
-      currentTarget.iterators = [iterator];
-    }
-
-    automaton.currentTarget = nextTarget;
+      regionsKey: position.iterator.regionsKey,
+      values: {},
+      traversal: [{ type: InstructionEnum.MoveToIterator, ...position }],
+    });
   }
-  public targetStack: AutomatonTarget[] = [];
 
   pushConditional(visible: Lense<boolean>, initial: boolean | undefined) {
-    const { automaton } = this;
-    const { currentTarget } = automaton;
+    const { parent, position } = this.registerRegion();
+    const region: ConditionalRegion = { length: 0 };
+    parent.values[position.iterator.regionsKey] = [region];
 
-    if (currentTarget.type !== AutomatonTargetEnum.Array) {
-      throw Error('Cannot push iterator on non-array target');
-    }
+    const patches = (parent.patches ??= new Map<State, Program>());
+    const state = resolveRootState(visible);
+    const program = patches.get(state) ?? [];
+    appendStateRead(visible, program);
+    program.push({ type: InstructionEnum.SetVisibility, ...position });
+    patches.set(state, program);
 
-    this.targetStack.push(currentTarget);
-
-    const output = new ConditionalOutput(currentTarget, initial);
-    const conditionalTarget: AutomatonConditionalTarget = {
+    // Visible bodies stream into the parent. Hidden ones receive the same
+    // instructions against a detached array until they become visible.
+    const parentOutput =
+      parent.type === AutomatonTargetEnum.Iterator
+        ? parent.template
+        : parent.output;
+    const output = initial ? parentOutput : (region.hidden = []);
+    const start = output.length;
+    this.pushTarget({
+      type: AutomatonTargetEnum.Array,
+      scope: parent.scope,
+      values: parent.values,
+      offset: 0,
       output,
-      traversal: [],
-      scope: currentTarget.scope,
-      type: AutomatonTargetEnum.Conditional,
-      values: currentTarget.values,
-    };
-
-    const currentPatches = (currentTarget.patches ??= new Map<
-      State,
-      Instruction[]
-    >());
-
-    const rootKey = resolveRootState(visible);
-
-    if (!currentPatches.has(rootKey)) {
-      currentPatches.set(rootKey, []);
-    }
-
-    const stateEvent = currentPatches.get(rootKey)!;
-
-    appendStateRead(visible, stateEvent);
-    stateEvent.push({
-      type: InstructionEnum.Effect,
-      func: (value) => output.show(value),
+      traversal: [{ type: InstructionEnum.PushConditional, ...position }],
     });
-
-    this.automaton.currentTarget = conditionalTarget;
+    return () => {
+      if (initial) region.length = output.length - start;
+      this.popTarget();
+    };
   }
 
   pushTarget(nextTarget: AutomatonTarget) {
@@ -283,8 +255,7 @@ export class Sandbox {
     const newValue =
       command.value instanceof Function
         ? mapValue(
-            this.automaton.rootValues[command.state.key] ??
-              command.state.initial,
+            this.rootValues[command.state.key] ?? command.state.initial,
             command.value
           )
         : command.value;
@@ -386,7 +357,7 @@ export class Sandbox {
       for (const [state, updates] of patches) {
         const parentPatches = (parentTarget.patches ??= new Map());
 
-        if (state.scope.level <= currentTarget.scope.level) {
+        if (state.scope.level <= parentTarget.scope.level) {
           if (currentTarget.type === AutomatonTargetEnum.Iterator) {
             const program: Instruction[] = [];
 
@@ -446,7 +417,7 @@ export class Sandbox {
     newValue: Value<T>,
     initialize: boolean = false
   ): void | Promise<void> {
-    const { rootValues } = this.automaton;
+    const { rootValues } = this;
     const oldValue = rootValues[state.key];
     const patches = this.automaton.currentTarget.patches;
 
@@ -484,6 +455,18 @@ export class Sandbox {
       valuesStack: [],
       memory: {},
     };
+  }
+
+  private executeItem(program: Program, exec: ExecuteState, region: Region) {
+    const output = exec.currentOutput;
+    const before = output.length;
+    exec.values = region;
+    const pending = this.execute(program, exec, region.key);
+    const finish = () => {
+      region.length += output.length - before;
+    };
+    if (pending) return pending.then(finish);
+    finish();
   }
 
   execute(
@@ -603,26 +586,46 @@ export class Sandbox {
           break;
 
         case InstructionEnum.MoveToIterator:
+        case InstructionEnum.PushConditional:
+        case InstructionEnum.SetVisibility: {
           const { iterator, iterators } = instruction;
-
-          const base = exec.offset ?? 0;
-          pushToStack(exec, exec.currentOutput);
-          exec.offset =
-            base +
+          const offset =
+            (exec.offset ?? 0) +
             iterator.offset +
             iteratorWidth(iterators, exec.values, iterator.offset, iterator);
+          if (type === InstructionEnum.MoveToIterator) {
+            pushToStack(exec, exec.currentOutput);
+            exec.offset = offset;
+            break;
+          }
+
+          const region: ConditionalRegion = exec.values[iterator.regionsKey][0];
+          if (type === InstructionEnum.PushConditional) {
+            if (region.hidden) {
+              pushToStack(exec, region.hidden);
+            } else {
+              pushToStack(exec, exec.currentOutput, region);
+              exec.offset = offset;
+            }
+          } else if (currentValue && region.hidden) {
+            exec.currentOutput.splice(offset, 0, ...region.hidden);
+            region.length = region.hidden.length;
+            region.hidden = undefined;
+          } else if (!currentValue && !region.hidden) {
+            region.hidden = exec.currentOutput.splice(offset, region.length);
+            region.length = 0;
+          }
           break;
+        }
 
         case InstructionEnum.Iterate: {
-          const regions: Region[] =
-            execValue(exec, instruction.regionsKey) ?? [];
+          const regions: Region[] = exec.values[instruction.regionsKey] ?? [];
           exec.valuesStack.push(exec.values);
           const pending = runSequentially(regions, (region, index) => {
             if (index > 0) {
               exec.offset = (exec.offset ?? 0) + regions[index - 1].length;
             }
-            exec.values = region;
-            return this.execute(instruction.loopBody, exec, region.key);
+            return this.executeItem(instruction.loopBody, exec, region);
           });
           if (pending) {
             return pending.then(() => {
@@ -640,9 +643,8 @@ export class Sandbox {
         }
 
         case InstructionEnum.Reconcile: {
-          const regions: Region[] =
-            execValue(exec, instruction.regionsKey) ??
-            (exec.values[instruction.regionsKey] ??= []);
+          const regions: Region[] = (exec.values[instruction.regionsKey] ??=
+            []);
 
           const operations = reconcile(currentValue ?? [], regions, {
             length: instruction.template.length,
@@ -650,32 +652,39 @@ export class Sandbox {
             itemKey: instruction.itemKey,
           });
           exec.valuesStack = [...exec.valuesStack, exec.values];
+          // Reconcile plans offsets before nested patches change item widths.
+          let plannedLength = exec.currentOutput.length;
           const pending = runSequentially(operations, (operation) => {
+            const shift = exec.currentOutput.length - plannedLength;
             if (operation.type === 'remove') {
-              exec.currentOutput.splice(operation.offset, operation.length);
+              exec.currentOutput.splice(
+                operation.offset + shift,
+                operation.length
+              );
+              plannedLength -= operation.length;
               return;
             }
             if (operation.type === 'move') {
               const { to, fromOffset, toOffset } = operation;
               const items = exec.currentOutput.splice(
-                fromOffset,
+                fromOffset + shift,
                 regions[to].length
               );
-              exec.currentOutput.splice(toOffset, 0, ...items);
+              exec.currentOutput.splice(toOffset + shift, 0, ...items);
               return;
             }
 
             const region = regions[operation.index];
+            exec.offset = operation.offset + shift;
             if (operation.type === 'insert') {
               const clone = instruction.template.map(cloneTemplateItem);
               if (instruction.values)
                 copyTemplateRegions(region, instruction.values);
               region.length = clone.length;
-              exec.currentOutput.splice(operation.offset, 0, ...clone);
+              exec.currentOutput.splice(exec.offset, 0, ...clone);
+              plannedLength += clone.length;
             }
-            exec.values = region;
-            exec.offset = operation.offset;
-            return this.execute(instruction.loopBody, exec, operation.value);
+            return this.executeItem(instruction.loopBody, exec, region);
           });
           if (pending) {
             return pending.then(() => {
@@ -737,6 +746,8 @@ export interface ExecuteState {
     valuesStack: any[];
     offset?: number;
     output: any;
+    conditional?: ConditionalRegion;
+    previousLength?: number;
     values: Record<symbol, any>;
   }>;
   values: Record<symbol | number, any>;
@@ -759,31 +770,23 @@ function iteratorWidth(
     for (const region of regions) {
       width += region.length;
     }
-    if (iterator.iterators) {
-      width += iteratorWidth(iterator.iterators, values);
-    }
   }
   return width;
 }
 
-function pushToStack(state: ExecuteState, output: any) {
-  if (state.outputStack === undefined) {
-    state.outputStack = [
-      {
-        output: state.currentOutput,
-        values: state.values,
-        offset: state.offset,
-        valuesStack: state.valuesStack,
-      },
-    ];
-  } else {
-    state.outputStack.push({
-      output: state.currentOutput,
-      values: state.values,
-      offset: state.offset,
-      valuesStack: state.valuesStack,
-    });
-  }
+function pushToStack(
+  state: ExecuteState,
+  output: any,
+  conditional?: ConditionalRegion
+) {
+  (state.outputStack ??= []).push({
+    output: state.currentOutput,
+    values: state.values,
+    offset: state.offset,
+    valuesStack: state.valuesStack,
+    conditional,
+    previousLength: conditional ? output.length : undefined,
+  });
 
   const currentOutput =
     output instanceof Function ? output(state.values) : output;
@@ -806,6 +809,9 @@ function popFromStack(state: ExecuteState) {
     throw Error('Output stack underflow');
   }
   const frame = state.outputStack.pop()!;
+  if (frame.conditional) {
+    frame.conditional.length += frame.output.length - frame.previousLength!;
+  }
   state.currentOutput = frame.output;
   state.values = frame.values;
   state.offset = frame.offset;
@@ -843,7 +849,8 @@ function getDepth(traversal: Instruction[]) {
     if (
       instruction.type === InstructionEnum.PushIndex ||
       instruction.type === InstructionEnum.PushProperty ||
-      instruction.type === InstructionEnum.PushChildren
+      instruction.type === InstructionEnum.PushChildren ||
+      instruction.type === InstructionEnum.PushConditional
     ) {
       depth++;
     }

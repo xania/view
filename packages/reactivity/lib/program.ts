@@ -13,6 +13,7 @@ export type Instruction =
   | PushIndexInstruction
   | ReconcileInstruction
   | IterateInstruction
+  | ConditionalInstruction
   | MoveToIteratorInstruction
   | PushOutputInstruction;
 
@@ -87,6 +88,8 @@ export enum InstructionEnum {
   Reconcile = 'Reconcile',
   Iterate = 'Iterate',
   MoveToIterator = 'MoveToIterator',
+  PushConditional = 'PushConditional',
+  SetVisibility = 'SetVisibility',
 }
 
 export interface IteratorMeta {
@@ -95,8 +98,15 @@ export interface IteratorMeta {
 
   iterators?: IteratorMeta[];
 }
-interface MoveToIteratorInstruction {
+interface ConditionalInstruction extends RegionPosition {
+  type: InstructionEnum.PushConditional | InstructionEnum.SetVisibility;
+}
+
+interface MoveToIteratorInstruction extends RegionPosition {
   type: InstructionEnum.MoveToIterator;
+}
+
+interface RegionPosition {
   iterator: IteratorMeta;
   iterators?: readonly IteratorMeta[];
 }

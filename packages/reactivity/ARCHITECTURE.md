@@ -80,6 +80,17 @@ and iteration retain that array on their loop cursor while the item body runs
 with a different frame. Sibling offsets read the preceding iterators' regions
 from the same enclosing frame.
 
+When an item emits a nested list or conditional directly into its parent's
+array, the item's width includes that output. The sandbox measures the change
+after each item patch finishes, including asynchronous work. Later operations
+in the same reconciliation adjust their planned offsets by that change.
+
+Conditionals use the same sibling ordering as iterators. Each instance owns
+one region in its enclosing frame. A visible body streams into the parent.
+Hiding it moves its output into a detached array and sets its visible width to
+zero. Body patches keep running against that array until the region is shown
+again at its current position.
+
 Treat the intended separation above as design direction and inspect the code for
 what is implemented. Experimental tests and unfinished branches are not additional
 architectural commitments.

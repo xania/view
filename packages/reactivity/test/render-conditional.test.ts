@@ -6,6 +6,31 @@ import { If } from '../lib/core/if';
 import { ForEach } from '../lib/core/for';
 
 describe('render if', () => {
+  it('keeps a sibling in place as a conditional list changes width while visible and hidden', async () => {
+    const visible = useState(true);
+    const rows = useState([1]);
+    const footer = useState('old');
+    const root: any[] = [];
+    const sandbox = await render(
+      ['start', If(visible, ForEach(rows, (row) => row)), { footer }],
+      new JsonAutomaton(root)
+    );
+    const tail = root[0].at(-1);
+
+    await sandbox.update(rows, [1, 2, 3]);
+    await sandbox.update(visible, false);
+    expect(root).toStrictEqual([['start', { footer: 'old' }]]);
+
+    await sandbox.update(rows, [4, 5]);
+    await sandbox.update(footer, 'hidden');
+    expect(root).toStrictEqual([['start', { footer: 'hidden' }]]);
+
+    await sandbox.update(visible, true);
+    await sandbox.update(footer, 'shown');
+    expect(root).toStrictEqual([['start', 4, 5, { footer: 'shown' }]]);
+    expect(root[0].at(-1)).toBe(tail);
+  });
+
   it('resolves adjacent conditionals, lists and their footer at live offsets', async () => {
     const left = useState(['a']);
     const right = useState(['x']);

@@ -113,15 +113,7 @@ export class JsonAutomaton implements Automaton {
   }
 
   private append(target: AutomatonTarget, value: any): Instruction[] | void {
-    if (target.type === AutomatonTargetEnum.Conditional) {
-      const idx = target.output.push(value);
-      return [
-        {
-          type: InstructionEnum.UpdateArray,
-          offset: idx,
-        },
-      ];
-    } else if (target.type === AutomatonTargetEnum.Array) {
+    if (target.type === AutomatonTargetEnum.Array) {
       const index = target.offset;
 
       target.output.push(value);
@@ -197,16 +189,6 @@ export class JsonAutomaton implements Automaton {
           iterators: currentTarget.iterators,
         },
       ];
-    } else if (currentTarget.type === AutomatonTargetEnum.Conditional) {
-      const { output } = currentTarget;
-      const nodeIndex = output.push(stateValue);
-
-      return [
-        {
-          type: InstructionEnum.Effect,
-          func: (value) => output.update(value, nodeIndex),
-        },
-      ];
     } else if (currentTarget.type === AutomatonTargetEnum.Object) {
       const { prop, output } = currentTarget;
       if (prop) {
@@ -252,8 +234,6 @@ export class JsonAutomaton implements Automaton {
       } else {
         throw Error('Object property is not set');
       }
-    } else if (currentTarget.type === AutomatonTargetEnum.Conditional) {
-      currentTarget.output.push(content);
     } else if (currentTarget.type === AutomatonTargetEnum.Iterator) {
       currentTarget.template.push(content);
       currentTarget.offset++;

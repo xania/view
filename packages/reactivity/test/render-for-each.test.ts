@@ -322,8 +322,7 @@ describe('render list', () => {
     expect(root).toStrictEqual(['root', [1, [1, '-']], [2, [2, '-']]]);
   });
 
-  // Direct ForEach bodies do not yet retain nested regions per parent item.
-  it.skip('nested foreach shared target', async () => {
+  it('nested foreach shared target', async () => {
     // prepare view
     var values = useState([1, 2]);
     var nested = useState([1]);
@@ -367,8 +366,7 @@ describe('render list', () => {
     expect(root).toStrictEqual(['root', { outer: 3, inner: 4 }]);
   });
 
-  // Direct ForEach bodies do not yet retain nested regions per parent item.
-  it.skip('tracks shared nested list widths across replacements and siblings', async () => {
+  it('tracks shared nested list widths across replacements and siblings', async () => {
     const rows = useState([[1], [2, 3]]);
     const footer = useState('old');
     const root: any[] = [];

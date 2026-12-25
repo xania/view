@@ -5,96 +5,13 @@ import { ItemState, Lense, Scope, State } from './state';
 export enum AutomatonTargetEnum {
   Array = 'array',
   Object = 'object',
-  Conditional = 'conditional',
   Iterator = 'iterator',
 }
 
 export type AutomatonTarget =
   | AutomatonArrayTarget
   | AutomatonObjectTarget
-  | AutomatonConditionalTarget
   | AutomatonIteratorTarget;
-
-export class ConditionalOutput {
-  public offline: any[] = [];
-  constructor(
-    public parent: AutomatonTarget,
-    public visible: boolean | undefined
-  ) {}
-
-  show(value: any): void | Promise<void> {
-    // assume this is called only when visibility is toggled, so we don't need to check if the value is the same as the current visibility
-    if (value) {
-      switch (this.parent.type) {
-        case AutomatonTargetEnum.Array:
-          this.parent.output.push(...this.offline);
-          break;
-        case AutomatonTargetEnum.Conditional:
-          this.parent.output.push(...this.offline);
-          break;
-        case AutomatonTargetEnum.Object:
-          throw Error('Object target is not supported');
-        default:
-          throw Error('Target unknown');
-      }
-    }
-  }
-
-  update(value: any, index: number) {
-    const { offline, parent } = this;
-
-    offline[index] = value;
-
-    if (this.visible) {
-      switch (parent.type) {
-        case AutomatonTargetEnum.Array:
-          parent.output[index] = value;
-          break;
-        case AutomatonTargetEnum.Conditional:
-          parent.output.update(value, index);
-          break;
-        case AutomatonTargetEnum.Object:
-          throw Error('Object target is not supported');
-        default:
-          throw Error('Target unknown');
-      }
-    }
-  }
-
-  push(...values: any[]): number {
-    const { offline, parent } = this;
-    const idx = offline.length;
-
-    offline.push(...values);
-
-    if (this.visible) {
-      switch (parent.type) {
-        case AutomatonTargetEnum.Array:
-          parent.output.push(...values);
-          break;
-        case AutomatonTargetEnum.Conditional:
-          parent.output.push(...values);
-          break;
-        case AutomatonTargetEnum.Object:
-          throw Error('Object target is not supported');
-        default:
-          throw Error('Target unknown');
-      }
-    }
-
-    return idx;
-  }
-}
-export type AutomatonConditionalTarget = {
-  traversal: [];
-  output: ConditionalOutput;
-  patches?: Map<State, Instruction[]>;
-  events?: Map<Event, Instruction[]>;
-  init?: Instruction[];
-  scope: Scope;
-  type: AutomatonTargetEnum.Conditional;
-  values: Record<symbol, any>;
-};
 
 export type AutomatonIteratorTarget = {
   list: Lense;

@@ -16,7 +16,8 @@
 import type { Instruction } from './program';
 import type { Event } from './event';
 
-export type Value<T> = JSX.MaybePromise<T | undefined | void>;
+type Optional<T> = T | undefined | void;
+export type Value<T> = Optional<T> | Promise<Optional<T>>;
 
 class ArrowBase<S = unknown, T = unknown> {
   get(_: S): Value<T> {
@@ -68,7 +69,7 @@ export class ItemState<T = any> implements Lense<T> {
   ) {}
 
   map<U>(func: Func<T, U>['func']): Func<T, U> {
-    return new Func(this, func);
+    return new Func(this, func, undefined);
   }
 }
 
