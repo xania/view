@@ -46,8 +46,8 @@ describe('array patch cursors', () => {
       automaton
     );
 
-    const insert = automaton.currentTarget
-      .patches!.get(items)!
+    const insert = sandbox.patches
+      .get(items)!
       .program.find((i) => i.type === Op.Reconcile)!;
     const bindings = insert.initializers.map((program) =>
       program.map((i) => (i.type === Op.UpdateObject ? i.property : i.type))
@@ -151,7 +151,7 @@ describe('array patch cursors', () => {
     const root: any[] = [];
     const automaton = new JsonAutomaton(root);
     const sandbox = await render([a, '-', b, a, '-', '-', b], automaton);
-    const patches = automaton.currentTarget.patches!;
+    const patches = sandbox.patches;
     expect(
       patches.get(a)!.program.filter((i) => i.type === Op.Advance)
     ).toEqual([{ type: Op.Advance, count: 2 }]);
@@ -171,7 +171,7 @@ describe('array patch cursors', () => {
     const root = ['first', 'second'];
     const automaton = new JsonAutomaton(root);
     const sandbox = await render(label, automaton);
-    expect(automaton.currentTarget.patches!.get(label)!.program[0]).toEqual({
+    expect(sandbox.patches.get(label)!.program[0]).toEqual({
       type: Op.Advance,
       count: 2,
     });
@@ -189,7 +189,7 @@ describe('array patch cursors', () => {
       ['a', 'b', ForEach(left, '-'), ForEach(right, '+'), label, label, 'end'],
       automaton
     );
-    const program = automaton.currentTarget.patches!.get(label)!.program;
+    const program = sandbox.patches.get(label)!.program;
     expect(program).toEqual([
       { type: Op.PushIndex },
       { type: Op.Advance, count: 2 },
@@ -216,8 +216,8 @@ describe('array patch cursors', () => {
       [ForEach(rows, (row) => If(row, label)), label],
       automaton
     );
-    const iterate = automaton.currentTarget
-      .patches!.get(label)!
+    const iterate = sandbox.patches
+      .get(label)!
       .program.find((i) => i.type === Op.Iterate);
     expect(iterate?.loopBody.map((i) => i.type)).toEqual([
       Op.PushConditional,
@@ -258,8 +258,8 @@ describe('array patch cursors', () => {
         },
       }
     );
-    const iterate = automaton.currentTarget
-      .patches!.get(label)!
+    const iterate = sandbox.patches
+      .get(label)!
       .program.find((i) => i.type === Op.Iterate);
     expect(iterate?.loopBody.map((i) => i.type)).toEqual([
       Op.PushConditional,
@@ -291,8 +291,8 @@ describe('array patch cursors', () => {
       ForEach(rows, (item) => [item, 'tail']),
       automaton
     );
-    const reconcile = automaton.currentTarget
-      .patches!.get(rows)!
+    const reconcile = sandbox.patches
+      .get(rows)!
       .program.find((i) => i.type === Op.Reconcile);
     expect(reconcile?.loopBody.map((i) => i.type)).toEqual([
       Op.PushIndex,
@@ -329,5 +329,36 @@ describe('array patch cursors', () => {
     expect(root).toEqual([[0]]);
     await sandbox.update(rows, [3]);
     expect(root).toEqual([[1, 1, 1]]);
+  });
+});
+
+describe('JSON output contracts', () => {
+  it('constructs static nested arrays without retaining programs', () => {
+    const root: any[] = [];
+    const sandbox = render([['a'], 'b'], new JsonAutomaton(root));
+    expect(sandbox).not.toBeInstanceOf(Promise);
+    if (sandbox instanceof Promise)
+      throw Error('Expected synchronous rendering');
+    expect(sandbox.patches.size).toBe(0);
+    expect(root).toEqual([[['a'], 'b']]);
+  });
+
+  it('keeps independent cursors and detached fragments isolated', () => {
+    const root = [['a', 'b'], 'c'];
+    const machine = new JsonAutomaton(root);
+    const first = machine.createCursor();
+    const second = machine.createCursor();
+    first.pushIndex();
+    first.advance(1);
+    second.advance(1);
+    second.setText('C');
+    first.setText('B');
+    first.pop();
+    expect(first.offset).toBe(1);
+    const fragment = first.remove(1);
+    expect(root).toEqual([['a', 'B']]);
+    expect(first.insert(fragment)).toBe(1);
+    expect(first.offset).toBe(2);
+    expect(root).toEqual([['a', 'B'], 'C']);
   });
 });

@@ -2,21 +2,26 @@
 
 ## Data architecture and flow
 
-This records the intended architecture described by the author. Subsequent
-building blocks will be refined one at a time.
+### Declaration and rendering
 
-### Server: declaration and rendering
+Only the renderer sees the view declaration. It calls construction methods on
+`Automaton<F>` immediately. Static declarations produce initialized output
+without a build program. A fully static view has no patch programs.
 
-The view declaration lives exclusively on the server. Only `render` sees it.
-Rendering produces instructions for the sandbox: instructions to build the static
-output structure, and patch instructions to keep that output consistent with
-changing data.
+The renderer's compiler owns scopes, bindings, advancement sequences and
+traversal generation. For a given backend and starting position, patch
+structure follows the declaration independently of the live data. JSON
+preserves nested arrays. DOM flattens arrays in child sequences, including
+inside templates. When `appendArray()` returns `Flattened`, the renderer
+continues in the parent context, sharing its advancements and omitting both
+the construction pop and the corresponding patch traversal.
 
-**The render phase derives the program from the view declaration alone.**
-For a given view structure, static analysis produces the same templates,
-bindings, and build and patch instructions for any input data. Executing those
-instructions against the input data determines the live output, including which
-conditional bodies are visible and which items appear in a list.
+An automaton owns its construction stack. It reports the width of the
+current sequence, or undefined for an object. `beginTemplate()` switches
+construction to detached output and `endTemplate()` restores the parent.
+A template is a retained fragment of type F. Clone it before initialization.
+JSON uses arrays and DOM uses document fragments. Insertion can consume a
+fragment, so use the returned width. Never inspect it in the interpreter.
 
 ### Streaming in declaration order
 
@@ -39,35 +44,25 @@ list. Patches must reach the second list even after the first grows or shrinks.
 The [streaming sibling-list test](./test/render-for-each.test.ts) exercises this
 with a separator that resolves after the first list is visible.
 
-### Sandbox: construction and ongoing execution
+### Sandbox and execution
 
-The sandbox receives and executes the build and patch instructions. Events
-captured in the sandbox trigger patches as data changes. Ongoing updates execute
-within this model; they do not dispatch back to the server-side view declaration.
+Sandbox owns values, patch lookup, instruction execution and reconciliation.
+It uses a fresh `Cursor<F>` for each root execution and detached initializer.
+Cursors own output navigation and mutation. Sandbox never indexes output,
+clones native nodes itself or interprets a backend's representation. Shared
+instructions can have different traversal sequences for different backends.
 
-The sandbox can potentially run anywhere when a proxy is placed around it.
-Server-side rendering and sandbox execution are separate responsibilities even
-when they happen in the same environment.
+Initialize each new item on a detached clone. During render, commit it with
+`appendFragment`. During reconciliation, reserve zero width and adjust later
+operations by the width returned by `insert`. Removal returns detached output
+and leaves the cursor at the gap. Moves preserve identity and use the
+destination index after removal. The interpreter can seek within a sequence
+when visiting items out of order.
 
-### Consequences for changes
-
-- Keep access to the view declaration on the rendering side of the boundary.
-- Express sandbox construction and updates through instructions; preserve its
-  ability to execute without the view declaration.
-- Follow events through data changes and patch execution when reasoning about
-  output consistency.
-- Preserve the potential to proxy sandbox execution across environments.
-
-The instruction transport, proxy contract, and precise event/data semantics are
-still to be refined. This architecture does not yet specify serialization,
-network topology, or where every event handler executes.
-
-## Relationship to the current implementation
-
-The implementation currently renders initial output through an `Automaton` while
-assembling patch programs. `Sandbox` executes updates using those programs. The
-in-process API and its live objects/functions do not by themselves establish a
-complete remotely executable build/patch protocol.
+The DOM implementation covers tagged elements, scalar attributes, text,
+conditionals and lists. Event redesign and native DOM dispatch are deferred.
+Future remoting should transfer initialized output, state and retained patches.
+Transport and attachment to existing output are outside this implementation.
 
 ### Array patch cursors
 
@@ -132,8 +127,8 @@ regardless of which operation ran last.
 
 Conditionals use the same sibling ordering as iterators. Each instance owns
 one region in its enclosing frame. A visible body streams into the parent.
-Hiding it moves its output into a detached array and sets its visible width to
-zero. Body patches keep running against that array until the region is shown
+Hiding it moves its output into a detached fragment and sets its visible width to
+zero. Body patches keep running against that fragment until the region is shown
 again at its current position.
 
 Treat the intended separation above as design direction and inspect the code for
@@ -144,8 +139,8 @@ architectural commitments.
 
 - [render.ts](./lib/render.ts): view traversal and binding registration.
 - [program.ts](./lib/program.ts): instruction vocabulary.
-- [sandbox.ts](./lib/sandbox.ts): program assembly and execution.
-- [automaton.ts](./lib/automaton.ts) and [json-automaton.ts](./lib/json-automaton.ts):
-  output construction interface and concrete backend.
-
-![Server rendering and sandbox execution](./docs/data-flow.svg)
+- [sandbox.ts](./lib/sandbox.ts): state and execution.
+- [compiler.ts](./lib/compiler.ts): patch assembly and traversal generation.
+- [automaton.ts](./lib/automaton.ts): construction and cursor contracts.
+- [json-automaton.ts](./lib/json-automaton.ts) and [dom-automaton.ts](./lib/dom-automaton.ts):
+  platform-specific construction and cursor implementations.

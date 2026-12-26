@@ -1,23 +1,26 @@
-import { Automaton, popScope as popTarget } from './automaton';
+import { Automaton } from './automaton';
+import { Compiler } from './compiler';
 import { Conditional } from './core/if';
 import { ForEachComponent } from './core/for';
 import { Sandbox } from './sandbox';
-import { isLense, ItemState, resolveRootState, State } from './state';
+import { isLense, ItemState } from './state';
 import {
   events as objectEvents,
   type as objectType,
   children as objectChildren,
-} from './json-automaton';
+} from './automaton';
+
+const popTarget = Symbol();
 
 export interface RenderOption {
   expand(renderState: RenderState, view: any): boolean;
 }
 
-export function render(
+export function render<F>(
   view: any,
-  automaton: Automaton,
+  automaton: Automaton<F>,
   options?: RenderOption
-): Promise<Sandbox> | Sandbox {
+): Promise<Sandbox<F>> | Sandbox<F> {
   const sandbox = new Sandbox(automaton);
 
   if (view === undefined || view === null) {
@@ -46,13 +49,18 @@ export interface RenderState {
   promises: Promise<any>[];
 }
 
-export function traverse(
-  sandbox: Sandbox,
+export function traverse<F>(
+  sandbox: Sandbox<F>,
   renderState: RenderState,
   options?: RenderOption
 ): void | Promise<void> {
-  const { automaton } = sandbox;
-
+  return walk(new Compiler(sandbox), renderState, options);
+}
+function walk<F>(
+  compiler: Compiler<F>,
+  renderState: RenderState,
+  options?: RenderOption
+): void | Promise<void> {
   while (renderState.viewStack.length) {
     const curr = renderState.viewStack.pop()!;
 
@@ -63,7 +71,7 @@ export function traverse(
     if (curr instanceof Promise) {
       return curr.then((resolved) => {
         renderState.viewStack.push(resolved);
-        return traverse(sandbox, renderState, options);
+        return walk(compiler, renderState, options);
       });
     }
 
@@ -71,24 +79,21 @@ export function traverse(
       continue;
     }
 
-    if (curr.constructor === String) {
-      automaton.appendText(curr);
-    } else if (curr.constructor === Number) {
-      automaton.appendText(curr);
+    if (typeof curr === 'string' || typeof curr === 'number') {
+      compiler.appendText(curr);
     } else if (curr.constructor === Conditional) {
       const { expr, visible } = curr;
-      renderState.viewStack.push(sandbox.pushConditional(expr, visible));
+      renderState.viewStack.push(compiler.pushConditional(expr, visible));
       renderState.viewStack.push(curr.body);
     } else if (curr.constructor === ForEachComponent) {
       const { body, initial, expr: list } = curr;
 
-      const iterScope = automaton.currentTarget.scope.pushScope();
+      const iterScope = compiler.scope.pushScope();
 
-      renderState.viewStack.push(() => sandbox.popIterator(initial));
-      
+      renderState.viewStack.push(() => compiler.popIterator(initial));
 
       const iterState = new ItemState<any>(iterScope, list);
-      sandbox.pushIterator(list, iterState);
+      compiler.pushIterator(list, iterState);
 
       if (body instanceof Function) {
         renderState.viewStack.push(body(iterState));
@@ -98,36 +103,26 @@ export function traverse(
     } else if (curr instanceof Function) {
       const result = curr();
       if (result instanceof Promise) {
-        return result.then(() => traverse(sandbox, renderState, options));
+        return result.then(() => walk(compiler, renderState, options));
       }
     } else if (curr instanceof SelectProperty) {
-      sandbox.selectProperty(curr.prop);
+      compiler.selectProperty(curr.prop);
       renderState.viewStack.push(curr.value);
     } else if (isLense(curr)) {
       const { initial } = curr;
 
       if (initial instanceof Promise) {
         return initial.then((resolved) => {
-          sandbox.appendValue(curr, resolved);
-          return traverse(sandbox, renderState, options);
+          compiler.appendValue(curr, resolved);
+          return walk(compiler, renderState, options);
         });
       }
 
-      sandbox.appendValue(curr, initial);
-    } else if (curr instanceof InitializeState) {
-      const result = sandbox.update(
-        curr.expr,
-        curr.initial ?? curr.expr.initial,
-        true
-      );
-      if (result instanceof Promise) {
-        return result.then(() => traverse(sandbox, renderState, options));
-      }
+      compiler.appendValue(curr, initial);
     } else if (curr === popTarget) {
-      sandbox.popTarget();
+      compiler.popTarget();
     } else if (curr.constructor === Array) {
-      sandbox.pushArray();
-      renderState.viewStack.push(popTarget);
+      if (compiler.pushArray()) renderState.viewStack.push(popTarget);
 
       for (let i = curr.length - 1; i >= 0; i--) {
         const item = curr[i];
@@ -139,7 +134,7 @@ export function traverse(
       const type = curr[objectType];
       const eventsObject = curr[objectEvents];
 
-      sandbox.appendObject(type, eventsObject);
+      compiler.appendObject(type, eventsObject);
 
       renderState.viewStack.push(popTarget);
 
@@ -156,7 +151,7 @@ export function traverse(
 
       const children = curr[objectChildren];
       if (children) {
-        sandbox.pushChildren();
+        compiler.pushChildren();
         renderState.viewStack.push(popTarget);
 
         if (children instanceof Array) {
@@ -175,13 +170,6 @@ export function traverse(
     }
   }
 }
-class InitializeState {
-  constructor(
-    public expr: State<any>,
-    public initial?: any
-  ) {}
-}
-
 class SelectProperty {
   constructor(
     public prop: string,

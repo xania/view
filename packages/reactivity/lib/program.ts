@@ -1,6 +1,6 @@
-export type Program = Instruction[];
+export type Program<F = unknown> = Instruction<F>[];
 
-export type Instruction =
+export type Instruction<F = unknown> =
   | FuncInstruction
   | ReadInstruction
   | EffectInstruction
@@ -11,11 +11,11 @@ export type Instruction =
   | PushPropertyInstruction
   | PushChildrenInstruction
   | PushIndexInstruction
-  | ReconcileInstruction
-  | IterateInstruction
+  | ReconcileInstruction<F>
+  | IterateInstruction<F>
   | ConditionalInstruction
   | Advancement
-  | PushOutputInstruction;
+  | PushOutputInstruction<F>;
 
 export type Advancement =
   | { readonly type: InstructionEnum.Advance; readonly count: number }
@@ -24,24 +24,28 @@ export type Advancement =
       readonly regionsKey: symbol;
     };
 
-export interface ReconcileInstruction {
+export interface ItemPlan<F> {
+  template: F;
+  values: Record<symbol, any>;
   itemKey: symbol;
-  type: InstructionEnum.Reconcile;
+
   regionsKey: symbol;
-  refresh?: Program;
+
   /** Indexed by the template's scope level. Level zero is live output. */
-  initializers: Program[];
+  initializers: Program<F>[];
+}
+export interface ReconcileInstruction<F = unknown> extends ItemPlan<F> {
+  type: InstructionEnum.Reconcile;
+  refresh?: Program<F>;
   source: symbol;
   key: symbol;
-  template: any[];
-  loopBody: Instruction[];
-  values?: Record<symbol, any>;
+  loopBody: Instruction<F>[];
 }
 
-export interface IterateInstruction {
+export interface IterateInstruction<F = unknown> {
   type: InstructionEnum.Iterate;
   regionsKey: symbol;
-  loopBody: Instruction[];
+  loopBody: Instruction<F>[];
   key: symbol;
 }
 export interface ReadInstruction {
@@ -129,9 +133,9 @@ interface PushIndexInstruction {
   type: InstructionEnum.PushIndex;
 }
 
-interface PushOutputInstruction {
+interface PushOutputInstruction<F = unknown> {
   type: InstructionEnum.PushOutput;
   templateLevel: number;
-  output: any;
+  output: F;
   values: Record<symbol, any>;
 }

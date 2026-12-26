@@ -1,57 +1,46 @@
-import { Program } from './program';
-import { AutomatonObjectTarget, AutomatonTarget } from './target';
-
-export interface Automaton {
-  currentTarget: AutomatonTarget;
-  appendArray(): AutomatonTarget;
-  appendObject(
-    type?: string,
-    eventsObject?: Record<string, Function>
-  ): AutomatonObjectTarget;
-  appendText(content: ITextNode['nodeValue']): void;
-  appendValue<T>(stateValue?: T): Program | void;
-  pushChildren(): AutomatonTarget;
-  selectProperty(prop: string): void;
+export enum AppendResult {
+  Nested,
+  Flattened,
 }
 
-export class AutomatonConditional {
-  public readonly offset: number;
-  private readonly items: any[] = [];
+export interface Automaton<F> {
+  /** Undefined for a root object, otherwise the number of existing siblings. */
+  readonly width: number | undefined;
+  appendArray(): AppendResult;
+  appendObject(type?: string, handlers?: ObjectEvents): void;
+  appendText(value: string | number): void;
+  appendValue(value: unknown): void;
+  appendFragment(fragment: F): number;
+  pushChildren(): void;
+  selectProperty(property: string): void;
+  pop(): void;
 
-  constructor(
-    public output: any[],
-    public visible: boolean | void
-  ) {
-    if (this.output instanceof Array) {
-      this.offset = this.output.length;
-    } else {
-      throw Error(
-        'invalid state: expected array scope but got object {' +
-          this.output +
-          '}'
-      );
-    }
-  }
-
-  push(item: any) {
-    const { items } = this;
-    const idx = items.length;
-    items.push(item);
-    if (this.visible) {
-      this.output.push(item);
-    }
-    return idx;
-  }
+  beginTemplate(): void;
+  endTemplate(): F;
+  clone(fragment: F): F;
+  createCursor(fragment?: F): Cursor<F>;
 }
 
-export interface ITextNode {
-  nodeValue: any;
+export interface Cursor<F> {
+  readonly offset: number;
+  readonly width: number;
+  pushChildren(): void;
+  pushProperty(property: PropertyKey): void;
+  pushIndex(): void;
+  pop(): void;
+  advance(count: number): void;
+  seek(offset: number): void;
+  setText(value: string): void;
+  setValue(value: unknown): void;
+  setProperty(property: PropertyKey, value: unknown): void;
+  /** Insert consumes the fragment and advances by the returned width. */
+  insert(fragment: F): number;
+  remove(count: number): F;
+  /** Destination is measured after removal. Leaves the cursor position unchanged. */
+  move(from: number, to: number, count: number): void;
 }
 
-export const popScope = Symbol();
-export type IRegion = {
-  offset: number;
-  push(item: any): void;
-  show(visible: boolean): void;
-  update(idx: number, value: any): void;
-};
+export const type = Symbol('type');
+export const events = Symbol('events');
+export const children = Symbol('children');
+export type ObjectEvents = Record<string, unknown>;

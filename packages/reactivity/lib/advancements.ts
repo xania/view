@@ -1,11 +1,11 @@
 import { type Advancement, InstructionEnum, type Program } from './program';
 
-export interface Patch {
-  program: Program;
+export interface Patch<F = unknown> {
+  program: Program<F>;
   advancementIndex: number;
 }
 
-export function createPatch(): Patch {
+export function createPatch<F = unknown>(): Patch<F> {
   return { program: [], advancementIndex: 0 };
 }
 
@@ -31,13 +31,13 @@ export class Advancements {
     this.instructions.push({ type: InstructionEnum.AdvanceRegion, regionsKey });
   }
 
-  prepare(patch: Patch) {
+  prepare<F>(patch: Patch<F>) {
     this.flush(patch);
     // The binding consumes the declaration that the target will register next.
     patch.advancementIndex++;
   }
 
-  flush(patch: Patch) {
+  flush<F>(patch: Patch<F>) {
     // Merge only while emitting. Other patches may start inside this run.
     let count = 0;
     for (let i = patch.advancementIndex; i < this.instructions.length; i++) {

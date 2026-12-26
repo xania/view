@@ -1,301 +1,139 @@
-import { Advancements } from './advancements';
-import { Automaton, ITextNode } from './automaton';
-import { type Instruction, InstructionEnum, type Program } from './program';
-import { Func, ItemState, Lense, RootScope, Scope, State } from './state';
 import {
-  AutomatonArrayTarget,
-  AutomatonObject,
-  AutomatonObjectTarget,
-  AutomatonTarget,
-  AutomatonTargetEnum,
-} from './target';
+  AppendResult,
+  children,
+  events,
+  type as objectType,
+  type Automaton,
+  type Cursor,
+  type ObjectEvents,
+} from './automaton';
+import { OutputCursor } from './cursor';
+export { children, events, type, type ObjectEvents } from './automaton';
 
-export const type = Symbol('type');
-export const events = Symbol('events');
-export const children = Symbol('children');
-export type ObjectEvents = Record<string, Function>;
+type JsonObject = Record<PropertyKey, any>;
+type Output = JsonObject | any[];
 
-export class JsonAutomaton implements Automaton {
-  public currentTarget: AutomatonTarget;
-  constructor(
-    public rootOutput: AutomatonObject | any[],
-    public scope: Scope = RootScope,
-    public rootValues: Record<symbol, any> = {}
-  ) {
-    if (rootOutput instanceof Array)
-      this.currentTarget = {
-        output: rootOutput,
-        advancements: new Advancements(rootOutput.length),
-        traversal: [],
-        patches: new Map(),
-        scope,
-        type: AutomatonTargetEnum.Array,
-        values: rootValues,
-      };
+export class JsonAutomaton implements Automaton<any[]> {
+  private readonly stack: Output[] = [];
+  private output: Output;
+  private property?: string;
+  constructor(public readonly rootOutput: Output) {
+    this.output = rootOutput;
+  }
+  get width() {
+    return Array.isArray(this.output) ? this.output.length : undefined;
+  }
+  private enter(output: Output) {
+    this.stack.push(this.output);
+    this.output = output;
+  }
+  pop() {
+    const parent = this.stack.pop();
+    if (!parent) throw Error('Cannot pop root');
+    this.output = parent;
+  }
+  appendArray() {
+    const array: any[] = [];
+    this.appendValue(array);
+    this.enter(array);
+    return AppendResult.Nested;
+  }
+  appendObject(tag?: string, handlers?: ObjectEvents) {
+    const object: JsonObject = {};
+    if (tag) object[objectType] = tag;
+    if (handlers && Object.keys(handlers).length)
+      object[events] = { ...handlers };
+    this.appendValue(object);
+    this.enter(object);
+  }
+  selectProperty(property: string) {
+    this.property = property;
+  }
+  pushChildren() {
+    if (Array.isArray(this.output)) throw Error('Expected object');
+    this.enter((this.output[children] ??= []));
+  }
+  appendText(value: string | number) {
+    this.appendValue(value);
+  }
+  appendValue(value: unknown) {
+    if (Array.isArray(this.output)) this.output.push(value);
     else {
-      this.currentTarget = {
-        output: rootOutput,
-        traversal: [],
-        patches: new Map(),
-        scope,
-        type: AutomatonTargetEnum.Object,
-        values: rootValues,
-      };
+      if (this.property === undefined) throw Error('Expected a property');
+      this.output[this.property] = value;
+      this.property = undefined;
     }
   }
+  appendFragment(fragment: any[]) {
+    if (!Array.isArray(this.output)) throw Error('Expected array');
+    this.output.push(...fragment);
+    return fragment.length;
+  }
+  beginTemplate() {
+    this.enter([]);
+  }
+  endTemplate() {
+    const result = this.output;
+    if (!Array.isArray(result)) throw Error('Expected template');
+    this.pop();
+    return result;
+  }
+  clone(fragment: any[]) {
+    return fragment.map(cloneTemplateItem);
+  }
+  createCursor(fragment?: any[]) {
+    return new JsonCursor(fragment ?? this.rootOutput);
+  }
+}
 
-  // Platform specific
-  appendObject(
-    _type?: string,
-    eventsObject?: Record<string, Function>
-  ): AutomatonObjectTarget {
-    const { currentTarget } = this;
+class JsonCursor extends OutputCursor<JsonObject> implements Cursor<any[]> {
+  get width() {
+    return this.output.length as number;
+  }
+  pushIndex() {
+    this.enter(this.output[this.offset++]);
+  }
+  pushChildren() {
+    this.enter(this.output[children]);
+  }
+  pushProperty(key: PropertyKey) {
+    this.enter(this.output[key]);
+  }
+  setValue(value: unknown) {
+    this.output[this.offset++] = value;
+  }
+  setProperty(key: PropertyKey, value: unknown) {
+    if (typeof this.output.update === 'function')
+      this.output.update(key, value);
+    else this.output[key] = value;
+  }
+  insert(fragment: any[]) {
+    this.output.splice(this.offset, 0, ...fragment);
+    this.advance(fragment.length);
+    return fragment.length;
+  }
+  remove(count: number): any[] {
+    return this.output.splice(this.offset, count);
+  }
+  move(from: number, to: number, count: number) {
+    this.output.splice(to, 0, ...this.output.splice(from, count));
+  }
+}
 
-    const newObject: Record<string | number, any> & {
-      [type]?: any;
-      [events]?: ObjectEvents;
-    } = {};
-
-    if (_type) {
-      newObject[type] = _type;
-    }
-
-    if (eventsObject) {
-      const eventNames = Object.keys(eventsObject);
-      if (eventNames.length > 0) {
-        newObject[events] ??= {};
-
-        for (const eventName of eventNames) {
-          const handler = eventsObject[eventName];
-          newObject[events][eventName] = handler;
-        }
-      }
-    }
-
-    return {
-      output: newObject,
-      traversal: this.append(currentTarget, newObject) ?? [],
-      scope: currentTarget.scope,
-      type: AutomatonTargetEnum.Object,
-      values: currentTarget.values,
-    };
+function cloneTemplateItem<T>(item: T): T {
+  if (item instanceof Array) {
+    return item.map(cloneTemplateItem) as T;
   }
 
-  selectProperty(prop: string) {
-    const { currentTarget } = this;
-
-    if (currentTarget.type === AutomatonTargetEnum.Object) {
-      currentTarget.prop = prop;
-    }
-  }
-
-  pushChildren(): AutomatonTarget {
-    const { currentTarget } = this;
-
-    if (currentTarget.type !== AutomatonTargetEnum.Object) {
-      throw Error('current target is not an array');
-    }
-
-    const output = currentTarget.output;
-    const childrenList = (output[children] ??= []);
-    return {
-      output: childrenList,
-      advancements: new Advancements(childrenList.length),
-      traversal: [
-        {
-          type: InstructionEnum.PushChildren,
-        },
-      ],
-      scope: this.currentTarget.scope,
-      type: AutomatonTargetEnum.Array,
-      values: currentTarget.values,
-    };
-  }
-
-  private append(target: AutomatonTarget, value: any): Instruction[] | void {
-    if (target.type === AutomatonTargetEnum.Array) {
-      target.output.push(value);
-      return [
-        {
-          type: InstructionEnum.PushIndex,
-        },
-      ];
-    } else if (target.type === AutomatonTargetEnum.Object) {
-      const { output, prop } = target;
-      if (!prop) {
-        throw Error(
-          'invalid state: current object target does not specify a property to append value to'
-        );
-      }
-
-      output[prop] = value;
-      return [
-        {
-          type: InstructionEnum.PushProperty,
-          prop: prop,
-        },
-      ];
-    } else if (target.type === AutomatonTargetEnum.Iterator) {
-      const { template } = target;
-      template.push(value);
-      return [
-        {
-          type: InstructionEnum.PushIndex,
-        },
-      ];
-    } else {
-      throw Error(
-        'invalid state: current expected to be array or object when appending value'
+  if (item && item.constructor === Object) {
+    const clone: Record<string | number | symbol, any> = {};
+    for (const key of Reflect.ownKeys(item)) {
+      clone[key] = cloneTemplateItem(
+        (item as Record<string | number | symbol, any>)[key]
       );
     }
+    return clone as T;
   }
 
-  appendArray(): AutomatonArrayTarget {
-    const { currentTarget } = this;
-
-    const copy: any[] = [];
-
-    return {
-      type: AutomatonTargetEnum.Array,
-      output: copy,
-      advancements: new Advancements(),
-      traversal: this.append(currentTarget, copy) ?? [],
-      scope: currentTarget.scope,
-
-      values: currentTarget.values,
-    };
-  }
-
-  appendValue<T>(stateValue?: T): Program | void {
-    const { currentTarget } = this;
-
-    if (currentTarget.type === AutomatonTargetEnum.Array) {
-      const { output: array } = currentTarget;
-      array.push(stateValue);
-
-      return [
-        {
-          type: InstructionEnum.UpdateArray,
-        },
-      ];
-    } else if (currentTarget.type === AutomatonTargetEnum.Object) {
-      const { prop, output } = currentTarget;
-      if (prop) {
-        output[prop] = stateValue;
-        return [
-          {
-            type: InstructionEnum.UpdateObject,
-            property: prop,
-          },
-        ];
-      } else {
-        throw Error(
-          'invalid state: current object target does not specify a property to append value to'
-        );
-      }
-    } else if (currentTarget.type === AutomatonTargetEnum.Iterator) {
-      const { template } = currentTarget;
-      template.push(stateValue);
-
-      return [
-        {
-          type: InstructionEnum.UpdateArray,
-        },
-      ];
-    } else {
-      throw Error('unexpected target');
-    }
-  }
-
-  appendText(content: ITextNode['nodeValue']): void {
-    const { currentTarget } = this;
-
-    if (currentTarget.type === AutomatonTargetEnum.Array) {
-      currentTarget.output.push(content);
-      currentTarget.advancements.advance();
-    } else if (currentTarget.type === AutomatonTargetEnum.Object) {
-      const { output, prop } = currentTarget;
-      if (prop) {
-        output[prop] = content;
-      } else {
-        throw Error('Object property is not set');
-      }
-    } else if (currentTarget.type === AutomatonTargetEnum.Iterator) {
-      currentTarget.template.push(content);
-      currentTarget.advancements.advance();
-    } else {
-      debugger;
-      throw Error('invalid target type');
-    }
-  }
-}
-
-export function appendStateRead(lense: Lense<any>, program: Program) {
-  const sub: Program = [];
-
-  while (true) {
-    if (lense instanceof State) {
-      sub.push({
-        type: InstructionEnum.Read,
-        key: lense.key,
-        initial: lense.initial,
-      });
-      break;
-    } else if (lense instanceof ItemState) {
-      sub.push({
-        type: InstructionEnum.Read,
-        key: lense.key,
-        initial: undefined,
-      });
-      break;
-    } else if (lense instanceof Func) {
-      sub.push({
-        type: InstructionEnum.MapState,
-        func: lense.func,
-        sourceKey: lense.parent.key,
-        targetKey: lense.key,
-      });
-      lense = lense.parent;
-    } else {
-      throw Error('appendStateRead: Invalid lense type');
-    }
-  }
-
-  for (let i = sub.length - 1; i >= 0; i--) {
-    program.push(sub[i]);
-  }
-
-  return program;
-}
-
-function canReuseCurrentValue(program: Instruction[], key: symbol) {
-  let length = program.length;
-
-  while (length--) {
-    const instr = program[length];
-
-    if (
-      instr.type === InstructionEnum.MapState ||
-      instr.type === InstructionEnum.Effect
-    ) {
-      return false;
-    }
-
-    if (instr.type === InstructionEnum.Read && instr.key) {
-      return instr.key === key;
-    }
-  }
-
-  return false;
-}
-
-export function concatOptimized(
-  target: Instruction[],
-  program?: Instruction[]
-) {
-  if (!program) return target;
-
-  target.push(...program);
-
-  return target;
+  return item;
 }
