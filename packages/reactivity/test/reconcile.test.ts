@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { lengths, regionTransitions } from './reconcile-cases';
 import { reconcile, type ReconcileOperation } from '../lib/core/reconcile';
 
 const itemKey = Symbol('item');
@@ -21,40 +22,7 @@ describe('reconcile', () => {
     ]);
   });
 
-  it.each([
-    [[], ['a', 'b', 'c']],
-    [
-      ['a', 'b'],
-      ['e', 'a'],
-    ],
-    [
-      ['a', 'b', 'c'],
-      ['e', 'a', 'e'],
-    ],
-    [['a', 'b', 'c'], ['e']],
-    [
-      ['a', 'b'],
-      ['e', 'd', 'c'],
-    ],
-    [['a', 'b', 'c'], []],
-    [
-      ['a', 'b', 'c', 'd'],
-      ['a', 'e', 'b', 'c', 'd'],
-    ],
-    [
-      ['a', 'b', 'c', 'd'],
-      ['d', 'e', 'b', 'a'],
-    ],
-    [
-      ['a', 'b', 'c', 'd'],
-      ['a', 'c', 'b', 'd'],
-    ],
-    [
-      ['a', 'b', 'a', 'c'],
-      ['c', 'a', 'e', 'a'],
-    ],
-  ])('reconciles variable length regions: %j -> %j', (prev, next) => {
-    const lengths: Record<string, number> = { a: 2, b: 0, c: 3, d: 1, e: 4 };
+  it.each(regionTransitions)('reconciles variable length regions: %j -> %j', (prev, next) => {
     const regions = prev.map((key) => ({ key, length: lengths[key] }));
     const target = prev.slice();
     const current: { key: string; length: number; [key: symbol]: string }[] =
