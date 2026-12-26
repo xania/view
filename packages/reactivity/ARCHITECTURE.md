@@ -69,21 +69,66 @@ assembling patch programs. `Sandbox` executes updates using those programs. The
 in-process API and its live objects/functions do not by themselves establish a
 complete remotely executable build/patch protocol.
 
-Each iterator declaration has a stable `regionsKey`. The sandbox stores its
-region array under that key in the enclosing values frame. During traversal,
-an iterator body introduces a scope carrying its item. Targets inside the
-body inherit that scope, so a nested list can identify its enclosing item
-directly. Top-level iterators
-use the root frame. A nested iterator initializes inside each newly created
-parent item's frame, including when its source is root state. Reconciliation
-and iteration retain that array on their loop cursor while the item body runs
-with a different frame. Sibling offsets read the preceding iterators' regions
-from the same enclosing frame.
+### Array patch cursors
 
-When an item emits a nested list or conditional directly into its parent's
-array, the item's width includes that output. The sandbox measures the change
-after each item patch finishes, including asynchronous work. Later operations
-in the same reconciliation adjust their planned offsets by that change.
+Each active array has an absolute live cursor. Every output instruction starts
+at that cursor and leaves it ready for its successor. `UpdateArray` consumes one
+slot. `PushIndex` consumes one parent slot before entering a child target with
+its own cursor. Returning from that target restores the advanced parent cursor.
+
+During construction each array and iterator target owns an append-only
+`Advancements` sequence. Existing output contributes one initial advance.
+Each declaration registers its advancement after its patches have been
+prepared. A child target does this after propagating its patches to the
+parent. A conditional or iterator contributes one `AdvanceRegion(regionsKey)`
+entry regardless of its current visible width.
+
+Each `Patch` has its own `advancementIndex`. Preparing a binding flushes the
+entries since that index and skips the upcoming entry because the binding
+will consume it. Consecutive static entries merge into `Advance(count)` only
+when emitted, so adding content never changes another patch's position.
+Execution uses the plain instruction array and reads each skipped region's
+visible length from the enclosing values frame.
+
+Only `ForEach` item programs flush trailing advances. Conditional bodies can
+stop after their last update, even inside an item. On exit, a visible
+conditional adjusts its stored width by the change in array length and moves
+the cursor to its start plus that width. A hidden body runs separately and
+consumes zero parent slots.
+
+The same item program runs for every item, including
+the last. After synchronous or asynchronous completion, cursor movement gives
+the item's rendered length. Sequential iteration continues directly from there.
+
+Each iterator stores its items and total rendered length under its stable
+`regionsKey` in the enclosing values frame. Initial items run against detached
+clones starting at zero and append in order. Each clone gets its own nested
+region metadata. Shared state updates the template for future clones, while
+bindings to enclosing items use the live parent frame.
+
+Each iterator target owns an array of initialization patches, one per
+template scope. The last patch doubles as the local item update program.
+Child targets build partial programs for those patches and wrap them in
+their traversal instructions on exit. Only reactive dependencies go into
+the state patch map.
+
+Level zero represents live output. A template at level
+`n` has bindings only for items deeper than `n`. For example, with groups,
+rows and cells, a cell inserted into the group template can read its row and
+cell. In the row template it can read only the cell. The builder omits the
+unavailable reads, mappings and writes and preserves their output positions
+using the ordinary advancement rules.
+
+Entering a shared template sets the active template level. Leaving it restores
+the previous level. The executor runs one matching program from the insertion
+offset. Replacements use the local item patch. Bindings driven by the list
+source stay in the refresh pass that also covers retained items.
+
+Reconciliation can visit items out of order. Each operation starts at its
+planned offset adjusted by the accumulated width changes from earlier item
+patches. Insertions, removals and item width changes update the total length.
+The next sibling starts at the iterator's entry cursor plus its final length,
+regardless of which operation ran last.
 
 Conditionals use the same sibling ordering as iterators. Each instance owns
 one region in its enclosing frame. A visible body streams into the parent.

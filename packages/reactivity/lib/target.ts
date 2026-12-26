@@ -1,4 +1,5 @@
-import { Instruction, IteratorMeta, Program } from './program';
+import type { Advancements, Patch } from './advancements';
+import { Instruction, Program } from './program';
 import { ArrayFragment } from './sandbox';
 import { ItemState, Lense, Scope, State } from './state';
 
@@ -13,45 +14,44 @@ export type AutomatonTarget =
   | AutomatonObjectTarget
   | AutomatonIteratorTarget;
 
-export type AutomatonIteratorTarget = {
+type TargetPatches = {
+  patches?: Map<State, Patch>;
+  // Child programs are wrapped in traversal instructions before reaching their iterator.
+  initializerParts?: Map<Patch, Patch>;
+};
+
+export type AutomatonIteratorTarget = TargetPatches & {
   list: Lense;
+  listState: State;
+  initializers: Patch[];
   item: ItemState;
   traversal: Instruction[];
-  offset: number;
+  advancements: Advancements;
   template: any[];
   regionsKey: symbol;
-  patches?: Map<State, Instruction[]>;
   events?: Map<Event, Instruction[]>;
-  init?: Instruction[];
   scope: Scope;
   type: AutomatonTargetEnum.Iterator;
-  readonly iterator: IteratorMeta;
 
   values: Record<symbol, any>;
 };
 
-export type AutomatonArrayTarget = {
+export type AutomatonArrayTarget = TargetPatches & {
   output: any[];
   traversal: Program;
-  patches?: Map<State, Instruction[]>;
   events?: Map<Event, Instruction[]>;
-  init?: Instruction[];
   scope: Scope;
   type: AutomatonTargetEnum.Array;
-  offset: number;
+  advancements: Advancements;
 
   values: Record<symbol, any>;
-
-  iterators?: IteratorMeta[];
 };
 
-export type AutomatonObjectTarget = {
+export type AutomatonObjectTarget = TargetPatches & {
   output: AutomatonObject;
   prop?: string | number | symbol;
   traversal: Program;
-  patches?: Map<State, Instruction[]>;
   events?: Map<Event, Instruction[]>;
-  init?: Instruction[];
   scope: Scope;
   type: AutomatonTargetEnum.Object;
   values: Record<symbol, any>;

@@ -6,6 +6,7 @@ export * from './render';
 export * from './sandbox';
 export * from './state';
 export * from './automaton';
+export { Advancements, type Patch } from './advancements';
 export * from './json-automaton';
 export type {
   AutomatonArrayTarget,

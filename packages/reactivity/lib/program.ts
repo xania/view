@@ -14,23 +14,31 @@ export type Instruction =
   | ReconcileInstruction
   | IterateInstruction
   | ConditionalInstruction
-  | MoveToIteratorInstruction
+  | Advancement
   | PushOutputInstruction;
+
+export type Advancement =
+  | { readonly type: InstructionEnum.Advance; readonly count: number }
+  | {
+      readonly type: InstructionEnum.AdvanceRegion;
+      readonly regionsKey: symbol;
+    };
 
 export interface ReconcileInstruction {
   itemKey: symbol;
   type: InstructionEnum.Reconcile;
   regionsKey: symbol;
+  refresh?: Program;
+  /** Indexed by the template's scope level. Level zero is live output. */
+  initializers: Program[];
   source: symbol;
   key: symbol;
-  // break: number;
   template: any[];
   loopBody: Instruction[];
   values?: Record<symbol, any>;
 }
 
 export interface IterateInstruction {
-  // break: number;
   type: InstructionEnum.Iterate;
   regionsKey: symbol;
   loopBody: Instruction[];
@@ -59,12 +67,7 @@ export interface JumpInstruction {
   steps: number;
 }
 
-export interface ArrayPosition {
-  readonly offset: number;
-  readonly iterators?: readonly IteratorMeta[];
-}
-
-export interface UpdateArrayInstruction extends ArrayPosition {
+export interface UpdateArrayInstruction {
   type: InstructionEnum.UpdateArray;
 }
 
@@ -87,28 +90,21 @@ export enum InstructionEnum {
   PushIndex = 'PushIndex',
   Reconcile = 'Reconcile',
   Iterate = 'Iterate',
-  MoveToIterator = 'MoveToIterator',
+  Advance = 'Advance',
+  AdvanceRegion = 'AdvanceRegion',
   PushConditional = 'PushConditional',
   SetVisibility = 'SetVisibility',
 }
 
-export interface IteratorMeta {
-  offset: number;
-  regionsKey: symbol;
-
-  iterators?: IteratorMeta[];
-}
-interface ConditionalInstruction extends RegionPosition {
+interface ConditionalInstruction {
   type: InstructionEnum.PushConditional | InstructionEnum.SetVisibility;
+  regionsKey: symbol;
+  setVisibility?: boolean;
 }
 
-interface MoveToIteratorInstruction extends RegionPosition {
-  type: InstructionEnum.MoveToIterator;
-}
-
-interface RegionPosition {
-  iterator: IteratorMeta;
-  iterators?: readonly IteratorMeta[];
+export interface IteratorRegion {
+  length: number;
+  items: Region[];
 }
 
 export type Region<T = any> = {
@@ -131,12 +127,11 @@ interface PushPropertyInstruction {
 
 interface PushIndexInstruction {
   type: InstructionEnum.PushIndex;
-  offset: number;
-  iterators?: readonly IteratorMeta[];
 }
 
 interface PushOutputInstruction {
   type: InstructionEnum.PushOutput;
+  templateLevel: number;
   output: any;
   values: Record<symbol, any>;
 }

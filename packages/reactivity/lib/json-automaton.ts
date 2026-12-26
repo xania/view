@@ -1,3 +1,4 @@
+import { Advancements } from './advancements';
 import { Automaton, ITextNode } from './automaton';
 import { type Instruction, InstructionEnum, type Program } from './program';
 import { Func, ItemState, Lense, RootScope, Scope, State } from './state';
@@ -24,7 +25,7 @@ export class JsonAutomaton implements Automaton {
     if (rootOutput instanceof Array)
       this.currentTarget = {
         output: rootOutput,
-        offset: rootOutput.length,
+        advancements: new Advancements(rootOutput.length),
         traversal: [],
         patches: new Map(),
         scope,
@@ -99,7 +100,7 @@ export class JsonAutomaton implements Automaton {
     const childrenList = (output[children] ??= []);
     return {
       output: childrenList,
-      offset: childrenList.length,
+      advancements: new Advancements(childrenList.length),
       traversal: [
         {
           type: InstructionEnum.PushChildren,
@@ -107,22 +108,16 @@ export class JsonAutomaton implements Automaton {
       ],
       scope: this.currentTarget.scope,
       type: AutomatonTargetEnum.Array,
-      iterators: [],
       values: currentTarget.values,
     };
   }
 
   private append(target: AutomatonTarget, value: any): Instruction[] | void {
     if (target.type === AutomatonTargetEnum.Array) {
-      const index = target.offset;
-
       target.output.push(value);
-      target.offset++;
       return [
         {
           type: InstructionEnum.PushIndex,
-          offset: index,
-          iterators: target.iterators,
         },
       ];
     } else if (target.type === AutomatonTargetEnum.Object) {
@@ -142,13 +137,10 @@ export class JsonAutomaton implements Automaton {
       ];
     } else if (target.type === AutomatonTargetEnum.Iterator) {
       const { template } = target;
-      const offset = target.offset++;
       template.push(value);
       return [
         {
           type: InstructionEnum.PushIndex,
-          offset: offset,
-          iterators: target.iterator.iterators,
         },
       ];
     } else {
@@ -166,10 +158,10 @@ export class JsonAutomaton implements Automaton {
     return {
       type: AutomatonTargetEnum.Array,
       output: copy,
-      offset: 0,
+      advancements: new Advancements(),
       traversal: this.append(currentTarget, copy) ?? [],
       scope: currentTarget.scope,
-      iterators: [],
+
       values: currentTarget.values,
     };
   }
@@ -178,15 +170,12 @@ export class JsonAutomaton implements Automaton {
     const { currentTarget } = this;
 
     if (currentTarget.type === AutomatonTargetEnum.Array) {
-      const { output: array, offset } = currentTarget;
+      const { output: array } = currentTarget;
       array.push(stateValue);
-      currentTarget.offset = offset + 1;
 
       return [
         {
           type: InstructionEnum.UpdateArray,
-          offset,
-          iterators: currentTarget.iterators,
         },
       ];
     } else if (currentTarget.type === AutomatonTargetEnum.Object) {
@@ -205,15 +194,12 @@ export class JsonAutomaton implements Automaton {
         );
       }
     } else if (currentTarget.type === AutomatonTargetEnum.Iterator) {
-      const { template, offset } = currentTarget;
+      const { template } = currentTarget;
       template.push(stateValue);
-      currentTarget.offset = offset + 1;
 
       return [
         {
           type: InstructionEnum.UpdateArray,
-          offset: offset,
-          iterators: currentTarget.iterator.iterators,
         },
       ];
     } else {
@@ -226,7 +212,7 @@ export class JsonAutomaton implements Automaton {
 
     if (currentTarget.type === AutomatonTargetEnum.Array) {
       currentTarget.output.push(content);
-      currentTarget.offset++;
+      currentTarget.advancements.advance();
     } else if (currentTarget.type === AutomatonTargetEnum.Object) {
       const { output, prop } = currentTarget;
       if (prop) {
@@ -236,7 +222,7 @@ export class JsonAutomaton implements Automaton {
       }
     } else if (currentTarget.type === AutomatonTargetEnum.Iterator) {
       currentTarget.template.push(content);
-      currentTarget.offset++;
+      currentTarget.advancements.advance();
     } else {
       debugger;
       throw Error('invalid target type');
