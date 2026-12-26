@@ -31,7 +31,7 @@ export type ReconcileOperation<T = any> =
       value: T;
     };
 
-interface Region<K> {
+interface ItemFrame<K> {
   [key: symbol]: K;
   key: K;
   length: number;
@@ -39,7 +39,7 @@ interface Region<K> {
 
 export function reconcile<T>(
   next: readonly T[],
-  regions: Region<T>[],
+  regions: ItemFrame<T>[],
   options: { offset: number; length: number; itemKey: symbol }
 ): ReconcileOperation<T>[] {
   const operations: ReconcileOperation<T>[] = [];
@@ -95,7 +95,7 @@ export function reconcile<T>(
   }
 
   // Reserve unmatched regions for new values before removing surplus regions.
-  const unmatched: Region<T>[] = [];
+  const unmatched: ItemFrame<T>[] = [];
   for (let i = currentEnd - 1; i >= start; i--) {
     const region = regions[i];
     const count = nextCounts.get(region.key) ?? 0;
@@ -182,7 +182,7 @@ export function reconcile<T>(
       );
       if (operation) operations.push(operation);
     } else if (from === -1) {
-      const region: Region<T> = {
+      const region: ItemFrame<T> = {
         key,
         length: options.length,
         [options.itemKey]: value,
@@ -215,7 +215,7 @@ export function reconcile<T>(
 }
 
 function updateIfChanged<T>(
-  current: Region<T>[],
+  current: ItemFrame<T>[],
   value: T,
   index: number,
   offset: number,
@@ -230,7 +230,7 @@ function updateIfChanged<T>(
 }
 
 function findKeyIndex<T>(
-  items: readonly Region<T>[],
+  items: readonly ItemFrame<T>[],
   key: T,
   start: number,
   end: number,

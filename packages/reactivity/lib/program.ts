@@ -104,10 +104,10 @@ interface ConditionalInstruction {
 
 export interface IteratorRegion {
   length: number;
-  items: Region[];
+  items: ItemFrame[];
 }
 
-export type Region<T = any> = {
+export type ItemFrame<T = any> = {
   key: T;
   length: number;
 } & Record<string | symbol, any>;

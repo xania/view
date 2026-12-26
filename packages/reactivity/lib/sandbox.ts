@@ -6,7 +6,7 @@ import { appendStateRead, children, events } from './json-automaton';
 import {
   InstructionEnum,
   type IteratorRegion,
-  type Region,
+  type ItemFrame,
   Program,
   type Instruction,
 } from './program';
@@ -134,7 +134,7 @@ export class Sandbox {
         prevTarget.initializers[parentTarget.scope.level].program;
       const iterator = items[Symbol.iterator]();
 
-      const appendClone = (clone: any[], region: Region) => {
+      const appendClone = (clone: any[], region: ItemFrame) => {
         listRegion.length += region.length;
         listRegion.items.push(region);
         switch (parentTarget.type) {
@@ -154,7 +154,7 @@ export class Sandbox {
       const processItems = (): Promise<void> | void => {
         for (let next = iterator.next(); !next.done; next = iterator.next()) {
           const item = next.value;
-          const region: Region = {
+          const region: ItemFrame = {
             key: item,
             [itemState.key]: item,
             length: template.length,
@@ -479,7 +479,7 @@ export class Sandbox {
     };
   }
 
-  private executeItem(program: Program, exec: ExecuteState, region: Region) {
+  private executeItem(program: Program, exec: ExecuteState, region: ItemFrame) {
     const start = exec.offset;
     exec.values = region;
     const pending = this.execute(program, exec, region.key);
@@ -742,7 +742,7 @@ function appendTemplateUpdate(
   );
 }
 
-function copyTemplateRegions(region: Region, values: Record<symbol, any>) {
+function copyTemplateRegions(region: ItemFrame, values: Record<symbol, any>) {
   for (const key of Object.getOwnPropertySymbols(values)) {
     region[key] = cloneTemplateItem(values[key]);
   }
