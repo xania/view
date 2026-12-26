@@ -104,6 +104,9 @@ importers:
       '@xania/reactivity':
         specifier: workspace:*
         version: link:../reactivity
+      '@xania/web':
+        specifier: workspace:*
+        version: link:../web
     devDependencies:
       typescript:
         specifier: ^7.0.2

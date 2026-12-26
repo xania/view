@@ -6,10 +6,12 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@xania/reactivity": "workspace:*"
+    "@xania/reactivity": "workspace:*",
+    "@xania/web": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

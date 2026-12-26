@@ -12,23 +12,13 @@ export default defineConfig({
   },
   build: {
     reportCompressedSize: true,
+    // Share state constructors and declaration symbols with the caller.
+    rollupOptions: { external: ['@xania/reactivity'] },
     lib: {
       entry: path.resolve(dirname, 'lib/index.ts'),
       fileName: 'main',
       formats: ['es', 'cjs'],
     },
     sourcemap: true,
-  },
-  resolve: {
-    alias: [
-      {
-        find: '@xania/reactivity/program',
-        replacement: path.resolve(dirname, '../reactivity/lib/program.ts'),
-      },
-      {
-        find: '@xania/reactivity',
-        replacement: path.resolve(dirname, '../reactivity/lib/index.ts'),
-      },
-    ],
   },
 });

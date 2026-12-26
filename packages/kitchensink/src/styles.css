@@ -32,8 +32,13 @@ a {
   color: inherit;
 }
 
-button:hover {
+button:enabled:hover {
   background: #18594c;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 
 button:focus-visible {
@@ -244,6 +249,19 @@ h2 {
   list-style: none;
 }
 
+#todoTitle {
+  flex: 1 1 10rem;
+  min-width: 0;
+  padding: 8px 10px;
+  font: inherit;
+  border: 1px solid #aca492;
+  border-radius: 6px;
+}
+
+.todo-item > span {
+  overflow-wrap: anywhere;
+}
+
 .todo-item {
   display: flex;
   align-items: center;
@@ -261,6 +279,7 @@ h2 {
 
 .todo-item-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
@@ -336,6 +355,10 @@ pre {
 
   .metric-row {
     grid-template-columns: 1fr;
+  }
+
+  .todo-item {
+    flex-wrap: wrap;
   }
 
   .workspace {

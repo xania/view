@@ -2,6 +2,11 @@ import { defineConfig } from 'vite';
 import path from 'node:path';
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      '@xania/web': path.resolve(import.meta.dirname, '../web/lib/index.ts'),
+    },
+  },
   server: {
     port: 5173,
     strictPort: true,
@@ -10,20 +15,14 @@ export default defineConfig({
     sourcemap: true,
     rollupOptions: {
       input: {
-        main: path.resolve(__dirname, "index.html"),
-        dom: path.resolve(__dirname, "dom.html"),
+        main: path.resolve(import.meta.dirname, 'index.html'),
+        dom: path.resolve(import.meta.dirname, 'dom.html'),
       },
     },
   },
   css: {
     postcss: {
       plugins: [],
-    },
-  },
-  resolve: {
-    alias: {
-      '@xania/reactivity': path.resolve(__dirname, '../reactivity/lib'),
-      '@xania/web': path.resolve(__dirname, '../web/lib'),
     },
   },
 });

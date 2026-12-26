@@ -59,8 +59,15 @@ and leaves the cursor at the gap. Moves preserve identity and use the
 destination index after removal. The interpreter can seek within a sequence
 when visiting items out of order.
 
+The web package owns `DomAutomaton` and its cursor. Both web and JSON cursors
+share the platform-independent `OutputCursor` stack in reactivity.
 The DOM implementation covers tagged elements, scalar attributes, text,
-conditionals and lists. Event redesign and native DOM dispatch are deferred.
+conditionals and lists. Construction and patching share the same property
+writer. Boolean HTML attributes use presence for true and absence for false.
+ARIA and data attributes keep their string values. Form controls also receive
+live value, checked and selected updates after user edits.
+Event redesign and native DOM dispatch are deferred. The kitchensink owns its
+control listener and passes commands to the sandbox.
 Future remoting should transfer initialized output, state and retained patches.
 Transport and attachment to existing output are outside this implementation.
 
@@ -142,5 +149,5 @@ architectural commitments.
 - [sandbox.ts](./lib/sandbox.ts): state and execution.
 - [compiler.ts](./lib/compiler.ts): patch assembly and traversal generation.
 - [automaton.ts](./lib/automaton.ts): construction and cursor contracts.
-- [json-automaton.ts](./lib/json-automaton.ts) and [dom-automaton.ts](./lib/dom-automaton.ts):
+- [json-automaton.ts](./lib/json-automaton.ts) and [dom-automaton.ts](../web/lib/dom-automaton.ts):
   platform-specific construction and cursor implementations.

@@ -79,8 +79,12 @@ function walk<F>(
       continue;
     }
 
-    if (typeof curr === 'string' || typeof curr === 'number') {
-      compiler.appendText(curr);
+    if (
+      typeof curr === 'string' ||
+      typeof curr === 'number' ||
+      typeof curr === 'boolean'
+    ) {
+      compiler.appendLiteral(curr);
     } else if (curr.constructor === Conditional) {
       const { expr, visible } = curr;
       renderState.viewStack.push(compiler.pushConditional(expr, visible));
@@ -150,7 +154,7 @@ function walk<F>(
       }
 
       const children = curr[objectChildren];
-      if (children) {
+      if (children != null) {
         compiler.pushChildren();
         renderState.viewStack.push(popTarget);
 
@@ -161,7 +165,7 @@ function walk<F>(
               renderState.viewStack.push(item);
             }
           }
-        } else if (children) {
+        } else {
           renderState.viewStack.push(children);
         }
       }

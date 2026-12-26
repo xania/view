@@ -16,8 +16,9 @@
   ],
   "exports": {
     ".": {
+      "types": "./lib/index.ts",
       "import": "./lib/index.ts",
-      "types": "./lib/index.ts"
+      "require": "./dist/main.cjs"
     },
     "./program": {
       "import": "./lib/program.ts",

@@ -272,8 +272,9 @@ export class Compiler<F> {
     this.currentTarget = nextTarget;
   }
 
-  appendText(value: string | number) {
-    this.automaton.appendText(value);
+  appendLiteral(value: string | number | boolean) {
+    if (typeof value === 'boolean') this.automaton.appendValue(value);
+    else this.automaton.appendText(value);
     if (this.currentTarget.type !== Kind.Object)
       this.currentTarget.advancements.advance();
   }

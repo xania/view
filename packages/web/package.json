@@ -11,9 +11,9 @@
   "private": false,
   "exports": {
     ".": {
+      "types": "./lib/index.ts",
       "import": "./dist/main.js",
-      "require": "./dist/main.cjs",
-      "types": "./lib/index.ts"
+      "require": "./dist/main.cjs"
     }
   },
   "dependencies": {
@@ -41,6 +41,7 @@
     "lib": "lib"
   },
   "files": [
-    "dist"
+    "dist",
+    "lib"
   ]
 }

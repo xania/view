@@ -80,7 +80,7 @@ export function renderDomShell(app: HTMLDivElement): DomShellRefs {
   app.replaceChildren(
     section(
       { className: "shell" },
-      createHeader("DOM Factory", "dom", status),
+      createHeader("DOM Automaton", "dom", status),
       section(
         { className: "workspace" },
         aside(
@@ -134,7 +134,7 @@ function createHeader(
           className: activePage === "dom" ? "navlink active" : "navlink",
           href: "/dom.html",
         },
-        "DOM Factory",
+        "DOM Automaton",
       ),
     ),
     status,
@@ -150,26 +150,16 @@ function createStateControls(
     div({ className: "group-head" }, h2({}, "State"), countValue),
     div(
       { className: "button-row" },
-      button(
-        delegated
-          ? { "data-control-action": "decrement", type: "button" }
-          : {
-              id: "decrement",
-              type: "button",
-              "aria-label": "Decrement count",
-            },
-        "-",
-      ),
-      button(
-        delegated
-          ? { "data-control-action": "increment", type: "button" }
-          : {
-              id: "increment",
-              type: "button",
-              "aria-label": "Increment count",
-            },
-        "+",
-      ),
+      button({
+        [delegated ? "data-control-action" : "id"]: "decrement",
+        type: "button",
+        "aria-label": "Decrement count",
+      }, "-"),
+      button({
+        [delegated ? "data-control-action" : "id"]: "increment",
+        type: "button",
+        "aria-label": "Increment count",
+      }, "+"),
     ),
   );
 }

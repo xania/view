@@ -8,4 +8,4 @@ export * from './state';
 export * from './automaton';
 export { Advancements, type Patch } from './advancements';
 export * from './json-automaton';
-export { DomAutomaton } from './dom-automaton';
+export { OutputCursor } from './cursor';

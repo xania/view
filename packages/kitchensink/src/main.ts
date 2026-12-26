@@ -1,11 +1,7 @@
-import { If } from "@xania/reactivity/core/if";
-import { ForEach } from "@xania/reactivity/core/for";
-import { UpdateCommand } from "@xania/reactivity/commands/update";
-import { events, JsonAutomaton } from "@xania/reactivity/json-automaton";
-import { render } from "@xania/reactivity/render";
-import { Sandbox } from "@xania/reactivity/sandbox";
-import { useState } from "@xania/reactivity/state";
-import type { Lense, State } from "@xania/reactivity/state";
+import {
+  events, ForEach, If, JsonAutomaton, render, UpdateCommand, useState,
+  type Lense, type Sandbox, type State,
+} from "@xania/reactivity";
 import { renderJsonShell } from "./shell";
 import "./styles.css";
 
