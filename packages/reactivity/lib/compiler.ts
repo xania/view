@@ -1,15 +1,7 @@
 import { Advancements, createPatch, type Patch } from './advancements';
 import { AppendResult, type Automaton, type ObjectEvents } from './automaton';
 import { InstructionEnum, type Program, type Instruction } from './program';
-import {
-  RootScope,
-  Scope,
-  Func,
-  ItemState,
-  Lense,
-  State,
-  resolveRootState,
-} from './state';
+import { RootScope, Scope, Func, ItemState, Lense, PropState } from './state';
 import { Sandbox, ConditionalRegion, ListRegion } from './sandbox';
 
 enum Kind {
@@ -21,7 +13,7 @@ interface Context<F> {
   scope: Scope;
   values: Record<symbol, any>;
   children?: boolean;
-  patches?: Map<State, Patch<F>>;
+  patches?: Map<Lense, Patch<F>>;
   initializerParts?: Map<Patch<F>, Patch<F>>;
 }
 interface Sequence<F> extends Context<F> {
@@ -31,7 +23,7 @@ interface Sequence<F> extends Context<F> {
 interface IteratorContext<F> extends Context<F> {
   type: Kind.Iterator;
   list: Lense;
-  listState: State;
+  listState: Lense;
   initializers: Patch<F>[];
   item: ItemState;
   advancements: Advancements;
@@ -41,7 +33,18 @@ type Target<F> =
   | Sequence<F>
   | IteratorContext<F>
   | (Context<F> & { type: Kind.Object; prop?: string });
-type Destination<F> = State | Patch<F>;
+type Destination<F> = Lense | Patch<F>;
+
+// A transformation can depend on its entire input. Item paths run in
+// the item frame, while writable paths have their own patch destination.
+function dependency(lense: Lense): Lense {
+  while (
+    lense instanceof Func ||
+    (lense instanceof PropState && !lense.writable)
+  )
+    lense = lense.parent;
+  return lense;
+}
 
 function* childPatches<F>(
   target: Target<F>
@@ -79,7 +82,7 @@ export class Compiler<F> {
   get scope() {
     return this.currentTarget.scope;
   }
-  private destinations(source: State): Destination<F>[] {
+  private destinations(source: Lense): Destination<F>[] {
     const destinations: Destination<F>[] = [source];
     if (!(source instanceof ItemState)) return destinations;
 
@@ -161,7 +164,7 @@ export class Compiler<F> {
         loopBody,
         refresh,
       });
-      if (refresh && source instanceof State) {
+      if (refresh && source instanceof Lense && source.writable) {
         appendTemplateUpdate(program, currentTarget, template, refresh);
       }
     }
@@ -171,7 +174,7 @@ export class Compiler<F> {
     )) {
       if (sources.includes(destination)) continue;
       const outer = this.patch(parent, destination);
-      if (destination instanceof State)
+      if (destination instanceof Lense && destination.writable)
         appendTemplateUpdate(outer, currentTarget, template, updates);
       outer.push({
         type: InstructionEnum.Iterate,
@@ -210,7 +213,7 @@ export class Compiler<F> {
     this.pushTarget({
       type: Kind.Iterator,
       list,
-      listState: resolveRootState(list),
+      listState: dependency(list),
       initializers: Array.from(
         { length: parent.scope.level + 1 },
         createPatch<F>
@@ -232,7 +235,7 @@ export class Compiler<F> {
 
     if (!initial) this.automaton.beginTemplate();
     const start = this.automaton.width!;
-    const sources = this.destinations(resolveRootState(visible));
+    const sources = this.destinations(dependency(visible));
     const body: Sequence<F> = {
       type: Kind.Array,
       scope: parent.scope,
@@ -286,7 +289,7 @@ export class Compiler<F> {
         ? { type: InstructionEnum.UpdateObject, property: target.prop! }
         : { type: InstructionEnum.UpdateArray };
     const binding = appendStateRead<F>(lense, []);
-    for (const destination of this.destinations(resolveRootState(lense))) {
+    for (const destination of this.destinations(dependency(lense))) {
       this.patch(target, destination).push(...binding, write);
     }
     if (target.type !== Kind.Object) target.advancements.advance();
@@ -376,21 +379,20 @@ export function appendStateRead<F>(lense: Lense<any>, program: Program<F>) {
   const sub: Program<F> = [];
 
   while (true) {
-    if (lense instanceof State) {
+    if (lense instanceof PropState) {
+      sub.push({
+        type: InstructionEnum.ReadProperty,
+        property: lense.property,
+      });
+      lense = lense.parent;
+    } else if (!(lense instanceof Func)) {
       sub.push({
         type: InstructionEnum.Read,
         key: lense.key,
         initial: lense.initial,
       });
       break;
-    } else if (lense instanceof ItemState) {
-      sub.push({
-        type: InstructionEnum.Read,
-        key: lense.key,
-        initial: undefined,
-      });
-      break;
-    } else if (lense instanceof Func) {
+    } else {
       sub.push({
         type: InstructionEnum.MapState,
         func: lense.func,
@@ -398,8 +400,6 @@ export function appendStateRead<F>(lense: Lense<any>, program: Program<F>) {
         targetKey: lense.key,
       });
       lense = lense.parent;
-    } else {
-      throw Error('appendStateRead: Invalid lense type');
     }
   }
 

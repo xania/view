@@ -1,6 +1,6 @@
 import type { Patch } from './advancements';
 import { events, type Automaton, type Cursor } from './automaton';
-import { UpdateCommand } from './commands/update';
+import { UpdateCommand, type UpdateValue } from './commands/update';
 import { reconcile } from './core/reconcile';
 import {
   InstructionEnum,
@@ -9,7 +9,7 @@ import {
   type Program,
   type ItemPlan,
 } from './program';
-import { mapValue, State, Value } from './state';
+import { Lense, mapValue, PropState, State } from './state';
 
 export class ConditionalRegion<F> {
   length = 0;
@@ -22,7 +22,7 @@ export class ListRegion implements IteratorRegion {
 type Values = Record<symbol, any>;
 export class Sandbox<F = unknown> {
   readonly rootValues: Values = {};
-  readonly patches = new Map<State, Patch<F>>();
+  readonly patches = new Map<Lense, Patch<F>>();
   constructor(readonly automaton: Automaton<F>) {}
 
   initializeItems(
@@ -104,7 +104,7 @@ export class Sandbox<F = unknown> {
     return this.process(handler);
   }
 
-  process = (command?: UpdateCommand<any>): Promise<void> | void => {
+  process = (command?: UpdateCommand<any, any>): Promise<void> | void => {
     if (command instanceof Promise) {
       return command.then(this.process);
     }
@@ -115,48 +115,83 @@ export class Sandbox<F = unknown> {
 
     const newValue =
       command.value instanceof Function
-        ? mapValue(
-            this.rootValues[command.state.key] ?? command.state.initial,
-            command.value
-          )
+        ? mapValue(this.read(command.state), command.value)
         : command.value;
 
     return this.update(command.state, newValue);
   };
 
-  update<T>(
-    state: State<T>,
-    newValue: Value<T>,
+  private read(state: Lense): any {
+    if (state instanceof PropState)
+      return mapValue<any, any>(
+        this.read(state.parent),
+        (obj) => obj[state.property]
+      );
+    return state.key in this.rootValues
+      ? this.rootValues[state.key]
+      : state.initial;
+  }
+
+  update<T, S extends Lense<T, true> = State<T>>(
+    state: Lense<T, true> & S,
+    newValue: UpdateValue<NoInfer<T>, S>,
     initialize: boolean = false
   ): void | Promise<void> {
-    const { rootValues } = this;
-    const oldValue = rootValues[state.key];
-    const patches = this.patches;
+    if (newValue instanceof Promise)
+      return newValue.then((value) => this.write(state, value, initialize));
+    return this.write(state, newValue, initialize);
+  }
 
-    const program = patches.get(state)?.program;
-    if (!program) return;
-
-    if (!initialize && oldValue === newValue) {
-      return;
+  private write(
+    state: Lense,
+    value: any,
+    initialize: boolean
+  ): void | Promise<void> {
+    const path: PropState<any, any>[] = [];
+    let root = state;
+    while (root instanceof PropState) {
+      path.push(root);
+      root = root.parent;
     }
 
-    const execState: ExecuteState<F> = {
-      cursor: this.automaton.createCursor(),
-      templateLevel: 0,
-      values: rootValues,
-      valuesStack: [],
-      outputStack: [],
-    };
+    if (path.length) {
+      let current = this.read(root);
+      if (current instanceof Promise)
+        return current.then((resolved) => {
+          if (!(root.key in this.rootValues))
+            this.rootValues[root.key] = resolved;
+          return this.write(state, value, initialize);
+        });
 
-    if (newValue instanceof Promise) {
-      return newValue.then((resolved) => {
-        rootValues[state.key] = resolved;
-        return this.execute(program, execState, resolved);
+      // Copy only the selected path. Initial objects can be shared by sandboxes.
+      const parents = [];
+      for (let i = path.length - 1; i >= 0; i--) {
+        parents.push(current);
+        current = current[path[i].property];
+      }
+      if (!initialize && current === value) return;
+      for (const { property } of path) {
+        const parent = parents.pop();
+        const copy = Array.isArray(parent) ? parent.slice() : { ...parent };
+        copy[property] = value;
+        value = copy;
+      }
+    }
+    if (!initialize && this.rootValues[root.key] === value) return;
+    this.rootValues[root.key] = value;
+
+    const affected = [root, ...path, ...state.descendants()];
+    return runSequentially(affected, (source) => {
+      const patch = this.patches.get(source);
+      if (!patch) return;
+      return this.execute(patch.program, {
+        cursor: this.automaton.createCursor(),
+        templateLevel: 0,
+        values: this.rootValues,
+        valuesStack: [],
+        outputStack: [],
       });
-    } else {
-      rootValues[state.key] = newValue;
-      return this.execute(program, execState, newValue);
-    }
+    });
   }
 
   private executeItem(
@@ -217,6 +252,9 @@ export class Sandbox<F = unknown> {
           const frame = valueFrame(exec, instruction.key);
           currentValue = frame?.[instruction.key];
           if (currentValue === undefined) currentValue = instruction.initial;
+          break;
+        case InstructionEnum.ReadProperty:
+          currentValue = currentValue?.[instruction.property];
           break;
         case InstructionEnum.MapState:
           currentValue = instruction.func(currentValue);

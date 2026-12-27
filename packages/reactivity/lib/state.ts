@@ -33,59 +33,81 @@ class ArrowBase<S = unknown, T = unknown> {
   }
 }
 
-export interface Lense<T = any> {
-  readonly key: symbol;
+export abstract class Lense<T = any, Writable extends boolean = boolean> {
+  readonly key = Symbol();
   readonly initial?: Value<T>;
-  map<U>(func: Func<T, U>['func']): Func<T, U>;
-}
+  private properties?: Map<PropertyKey, PropState<any, any, Writable>>;
 
-export function isLense(l: any): l is Lense<any> {
-  return l instanceof State || l instanceof Func || l instanceof ItemState;
-}
+  constructor(readonly writable: Writable) {}
 
-export class State<T = any> implements Lense<T> {
-  public readonly key: symbol = Symbol();
+  prop<K extends keyof T>(key: K): PropState<T, K, Writable> {
+    const properties = (this.properties ??= new Map());
+    let property = properties.get(key);
+    if (!property) {
+      property = new PropState(this, key);
+      properties.set(key, property);
+    }
+    return property;
+  }
 
-  constructor(
-    public readonly scope: Scope,
-    public readonly initial?: Value<T>
-  ) {}
+  *descendants(): Generator<Lense> {
+    if (!this.properties) return;
+    for (const property of this.properties.values()) {
+      yield property;
+      yield* property.descendants();
+    }
+  }
 
   map<U>(func: Func<T, U>['func']): Func<T, U> {
-    const { initial } = this;
-
-    const newValue = mapValue(initial, func);
-
-    return new Func(this, func, newValue);
+    return new Func(this, func, mapValue(this.initial, func));
   }
 }
 
-export class ItemState<T = any> implements Lense<T> {
-  public readonly key: symbol = Symbol();
+export function isLense(l: any): l is Lense {
+  return l instanceof Lense;
+}
 
+export class State<T = any> extends Lense<T, true> {
+  constructor(
+    public readonly scope: Scope,
+    public override readonly initial?: Value<T>
+  ) {
+    super(true);
+  }
+}
+
+export class ItemState<T = any> extends Lense<T, false> {
   constructor(
     public readonly scope: Scope,
     public readonly list: Lense<T[]>
-  ) {}
-
-  map<U>(func: Func<T, U>['func']): Func<T, U> {
-    return new Func(this, func, undefined);
+  ) {
+    super(false);
   }
 }
 
-export class Func<T, U> implements Lense<U> {
-  public readonly key: symbol = Symbol();
+export class PropState<
+  T,
+  K extends keyof T,
+  Writable extends boolean = boolean,
+> extends Lense<T[K], Writable> {
+  constructor(
+    readonly parent: Lense<T, Writable>,
+    readonly property: K
+  ) {
+    super(parent.writable);
+    this.initial = mapValue(parent.initial, (value) => value[property]);
+  }
 
+  readonly initial: Value<T[K]>;
+}
+
+export class Func<T, U> extends Lense<U, false> {
   constructor(
     public readonly parent: Lense<T>,
     public readonly func: (s: T) => Value<U>,
-    public readonly initial: Value<U>
-  ) {}
-
-  map<S>(func: Func<U, S>['func']): Func<U, S> {
-    const { initial } = this;
-    const newValue = mapValue(initial, func);
-    return new Func(this, func, newValue);
+    public override readonly initial: Value<U>
+  ) {
+    super(false);
   }
 }
 
@@ -169,9 +191,9 @@ export function useState<T>(initial?: Value<T>) {
   return new State<T>(RootScope, initial);
 }
 
-export function resolveRootState(lense: Lense<any>): State {
+export function resolveRootState(lense: Lense): State | ItemState {
   while (!(lense instanceof State)) {
-    if (lense instanceof Func) {
+    if (lense instanceof Func || lense instanceof PropState) {
       lense = lense.parent;
     } else if (lense instanceof ItemState) {
       return lense;

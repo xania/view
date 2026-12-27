@@ -23,6 +23,24 @@ A template is a retained fragment of type F. Clone it before initialization.
 JSON uses arrays and DOM uses document fragments. Insertion can consume a
 fragment, so use the returned width. Never inspect it in the interpreter.
 
+### Property lenses
+
+Each lens owns a lazy map from property keys to canonical `PropState`
+declarations. Repeating a path reuses every step and its symbol. The map
+has the parent's lifetime and never holds sandbox values.
+
+The compiler emits structural property reads and groups bindings by their
+deepest writable path. A function can observe its entire input, so a path
+after a mapping still depends on the mapping's input. Item properties read
+from the current item frame. Neither transformations nor item frames provide
+writable paths.
+
+The sandbox reads from the live root and copies just the objects along a
+written path, preserving other branches and shared initial declarations.
+Run the selected patch, ancestor observers and descendants of the replaced
+value, each with its own cursor. A whole-state write includes every property
+path. A leaf write never runs a sibling's program.
+
 ### Streaming in declaration order
 
 Rendering exposes each ready prefix of the view as traversal proceeds. If a
