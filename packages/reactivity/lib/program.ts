@@ -3,6 +3,7 @@ export type Program<F = unknown> = Instruction<F>[];
 export type Instruction<F = unknown> =
   | FuncInstruction
   | ReadInstruction
+  | { type: InstructionEnum.ReadProperty; property: PropertyKey }
   | EffectInstruction
   | JumpInstruction
   | UpdateArrayInstruction
@@ -82,6 +83,7 @@ export interface UpdateObjectInstruction {
 
 export enum InstructionEnum {
   Read = 'Read',
+  ReadProperty = 'ReadProperty',
   MapState = 'MapState',
   Effect = 'Effect',
   Jump = 'Jump',

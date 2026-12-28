@@ -1,6 +1,6 @@
 import type { Patch } from './advancements';
 import { events, type Automaton, type Cursor } from './automaton';
-import { UpdateCommand } from './commands/update';
+import { UpdateCommand, type UpdateValue } from './commands/update';
 import { reconcile } from './core/reconcile';
 import {
   InstructionEnum,
@@ -9,7 +9,7 @@ import {
   type Program,
   type ItemPlan,
 } from './program';
-import { mapValue, State, Value } from './state';
+import { Lense, mapValue, PropState, State } from './state';
 
 export class ConditionalRegion<F> {
   length = 0;
@@ -22,7 +22,7 @@ export class ListRegion implements IteratorRegion {
 type Values = Record<symbol, any>;
 export class Sandbox<F = unknown> {
   readonly rootValues: Values = {};
-  readonly patches = new Map<State, Patch<F>>();
+  readonly patches = new Map<Lense, Patch<F>>();
   constructor(readonly automaton: Automaton<F>) {}
 
   initializeItems(
@@ -104,7 +104,7 @@ export class Sandbox<F = unknown> {
     return this.process(handler);
   }
 
-  process = (command?: UpdateCommand<any>): Promise<void> | void => {
+  process = (command?: UpdateCommand<any, any>): Promise<void> | void => {
     if (command instanceof Promise) {
       return command.then(this.process);
     }
@@ -113,50 +113,121 @@ export class Sandbox<F = unknown> {
       return;
     }
 
+    const updater = command.value;
+    if (!(updater instanceof Function))
+      return this.update(command.state, updater);
+    const current = this.read(command.state);
+    // A property's declared value may be null or undefined. Unlike a
+    // whole-state map, an update command must pass it to the callback.
     const newValue =
-      command.value instanceof Function
-        ? mapValue(
-            this.rootValues[command.state.key] ?? command.state.initial,
-            command.value
-          )
-        : command.value;
-
+      command.state instanceof PropState
+        ? current instanceof Promise
+          ? current.then(updater)
+          : updater(current)
+        : mapValue(current, updater);
     return this.update(command.state, newValue);
   };
 
-  update<T>(
-    state: State<T>,
-    newValue: Value<T>,
+  private read(state: Lense): any {
+    if (state instanceof PropState)
+      return mapValue<any, any>(
+        this.read(state.parent),
+        (obj) => obj[state.property]
+      );
+    const value = this.rootValues[state.key];
+    return value === undefined ? state.initial : value;
+  }
+
+  update<T, S extends Lense<T, true> = State<T>>(
+    state: Lense<T, true> & S,
+    newValue: UpdateValue<NoInfer<T>, S>,
     initialize: boolean = false
   ): void | Promise<void> {
-    const { rootValues } = this;
-    const oldValue = rootValues[state.key];
-    const patches = this.patches;
+    if (newValue instanceof Promise)
+      return newValue.then((value) => this.write(state, value, initialize));
+    return this.write(state, newValue, initialize);
+  }
 
-    const program = patches.get(state)?.program;
-    if (!program) return;
-
-    if (!initialize && oldValue === newValue) {
-      return;
+  private write(
+    state: Lense,
+    value: any,
+    initialize: boolean
+  ): void | Promise<void> {
+    const path: PropState<any, any>[] = [];
+    let root = state;
+    while (root instanceof PropState) {
+      path.push(root);
+      root = root.parent;
     }
 
-    const execState: ExecuteState<F> = {
-      cursor: this.automaton.createCursor(),
-      templateLevel: 0,
-      values: rootValues,
-      valuesStack: [],
-      outputStack: [],
-    };
+    const structuralChanges = new Set<Lense>();
+    if (path.length) {
+      let current = this.read(root);
+      if (current instanceof Promise)
+        return current.then((resolved) => {
+          // A newer write might have replaced the root while awaiting its
+          // initial value. Re-read rather than overwrite that newer value.
+          if (this.read(root) === current) {
+            if (resolved == null)
+              throw Error('Cannot write a property of an absent root');
+            this.rootValues[root.key] = resolved;
+          }
+          return this.write(state, value, initialize);
+        });
 
-    if (newValue instanceof Promise) {
-      return newValue.then((resolved) => {
-        rootValues[state.key] = resolved;
-        return this.execute(program, execState, resolved);
+      // Copy only the selected path. Initial objects can be shared by sandboxes.
+      const parents = [];
+      for (let i = path.length - 1; i >= 0; i--) {
+        parents.push(current);
+        if (current == null)
+          throw Error('Cannot write a property of an absent parent');
+        current = current[path[i].property];
+      }
+      if (!initialize && current === value) return;
+      for (const lens of path) {
+        const parent = parents.pop();
+        const copy = Array.isArray(parent)
+          ? Object.assign(parent.slice(), parent)
+          : { ...parent };
+        copy[lens.property] = value;
+        // JavaScript array writes can also change length or remove indexes.
+        // Only inspect declared siblings when this structural change happens.
+        if (Array.isArray(parent) && copy.length !== parent.length) {
+          for (const sibling of lens.parent.propertyLenses()) {
+            const key = sibling.property;
+            if (
+              key === 'length' ||
+              (isArrayIndex(key) && parent[Number(key)] !== copy[Number(key)])
+            ) {
+              structuralChanges.add(sibling);
+              for (const descendant of sibling.descendants())
+                structuralChanges.add(descendant);
+            }
+          }
+        }
+        value = copy;
+      }
+    }
+    if (!initialize && this.rootValues[root.key] === value) return;
+    this.rootValues[root.key] = value;
+
+    const affected = new Set([
+      root,
+      ...path,
+      ...state.descendants(),
+      ...structuralChanges,
+    ]);
+    return runSequentially([...affected], (source) => {
+      const patch = this.patches.get(source);
+      if (!patch) return;
+      return this.execute(patch.program, {
+        cursor: this.automaton.createCursor(),
+        templateLevel: 0,
+        values: this.rootValues,
+        valuesStack: [],
+        outputStack: [],
       });
-    } else {
-      rootValues[state.key] = newValue;
-      return this.execute(program, execState, newValue);
-    }
+    });
   }
 
   private executeItem(
@@ -217,6 +288,9 @@ export class Sandbox<F = unknown> {
           const frame = valueFrame(exec, instruction.key);
           currentValue = frame?.[instruction.key];
           if (currentValue === undefined) currentValue = instruction.initial;
+          break;
+        case InstructionEnum.ReadProperty:
+          currentValue = currentValue?.[instruction.property];
           break;
         case InstructionEnum.MapState:
           currentValue = instruction.func(currentValue);
@@ -384,6 +458,19 @@ export class Sandbox<F = unknown> {
       }
     }
   }
+}
+
+// Array indices use the canonical ECMAScript unsigned 32-bit property names,
+// excluding 2^32 - 1 (which is an ordinary property, not an index).
+function isArrayIndex(key: PropertyKey): key is number | string {
+  if (typeof key === 'symbol') return false;
+  const number = Number(key);
+  return (
+    Number.isInteger(number) &&
+    number >= 0 &&
+    number < 0xffffffff &&
+    String(number) === String(key)
+  );
 }
 
 // Keep synchronous patches synchronous and pause before reusing the item frame.
