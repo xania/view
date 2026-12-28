@@ -113,11 +113,18 @@ export class Sandbox<F = unknown> {
       return;
     }
 
+    const updater = command.value;
+    if (!(updater instanceof Function))
+      return this.update(command.state, updater);
+    const current = this.read(command.state);
+    // A property's declared value may be null or undefined. Unlike a
+    // whole-state map, an update command must pass it to the callback.
     const newValue =
-      command.value instanceof Function
-        ? mapValue(this.read(command.state), command.value)
-        : command.value;
-
+      command.state instanceof PropState
+        ? current instanceof Promise
+          ? current.then(updater)
+          : updater(current)
+        : mapValue(current, updater);
     return this.update(command.state, newValue);
   };
 
@@ -127,9 +134,8 @@ export class Sandbox<F = unknown> {
         this.read(state.parent),
         (obj) => obj[state.property]
       );
-    return state.key in this.rootValues
-      ? this.rootValues[state.key]
-      : state.initial;
+    const value = this.rootValues[state.key];
+    return value === undefined ? state.initial : value;
   }
 
   update<T, S extends Lense<T, true> = State<T>>(
@@ -154,12 +160,18 @@ export class Sandbox<F = unknown> {
       root = root.parent;
     }
 
+    const structuralChanges = new Set<Lense>();
     if (path.length) {
       let current = this.read(root);
       if (current instanceof Promise)
         return current.then((resolved) => {
-          if (!(root.key in this.rootValues))
+          // A newer write might have replaced the root while awaiting its
+          // initial value. Re-read rather than overwrite that newer value.
+          if (this.read(root) === current) {
+            if (resolved == null)
+              throw Error('Cannot write a property of an absent root');
             this.rootValues[root.key] = resolved;
+          }
           return this.write(state, value, initialize);
         });
 
@@ -167,21 +179,45 @@ export class Sandbox<F = unknown> {
       const parents = [];
       for (let i = path.length - 1; i >= 0; i--) {
         parents.push(current);
+        if (current == null)
+          throw Error('Cannot write a property of an absent parent');
         current = current[path[i].property];
       }
       if (!initialize && current === value) return;
-      for (const { property } of path) {
+      for (const lens of path) {
         const parent = parents.pop();
-        const copy = Array.isArray(parent) ? parent.slice() : { ...parent };
-        copy[property] = value;
+        const copy = Array.isArray(parent)
+          ? Object.assign(parent.slice(), parent)
+          : { ...parent };
+        copy[lens.property] = value;
+        // JavaScript array writes can also change length or remove indexes.
+        // Only inspect declared siblings when this structural change happens.
+        if (Array.isArray(parent) && copy.length !== parent.length) {
+          for (const sibling of lens.parent.propertyLenses()) {
+            const key = sibling.property;
+            if (
+              key === 'length' ||
+              (isArrayIndex(key) && parent[Number(key)] !== copy[Number(key)])
+            ) {
+              structuralChanges.add(sibling);
+              for (const descendant of sibling.descendants())
+                structuralChanges.add(descendant);
+            }
+          }
+        }
         value = copy;
       }
     }
     if (!initialize && this.rootValues[root.key] === value) return;
     this.rootValues[root.key] = value;
 
-    const affected = [root, ...path, ...state.descendants()];
-    return runSequentially(affected, (source) => {
+    const affected = new Set([
+      root,
+      ...path,
+      ...state.descendants(),
+      ...structuralChanges,
+    ]);
+    return runSequentially([...affected], (source) => {
       const patch = this.patches.get(source);
       if (!patch) return;
       return this.execute(patch.program, {
@@ -422,6 +458,19 @@ export class Sandbox<F = unknown> {
       }
     }
   }
+}
+
+// Array indices use the canonical ECMAScript unsigned 32-bit property names,
+// excluding 2^32 - 1 (which is an ordinary property, not an index).
+function isArrayIndex(key: PropertyKey): key is number | string {
+  if (typeof key === 'symbol') return false;
+  const number = Number(key);
+  return (
+    Number.isInteger(number) &&
+    number >= 0 &&
+    number < 0xffffffff &&
+    String(number) === String(key)
+  );
 }
 
 // Keep synchronous patches synchronous and pause before reusing the item frame.

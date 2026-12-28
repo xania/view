@@ -136,4 +136,113 @@ describe('property lenses', () => {
     sandbox.update(state.prop('show'), true);
     expect(root).toEqual(['Grace']);
   });
+
+  it('uses the initial object after an undefined root reset', async () => {
+    const person = createPerson();
+    const city = person.prop('address').prop('city');
+    const root: any[] = [];
+    const sandbox = await render([city, person], new JsonAutomaton(root));
+    sandbox.update(person, {
+      firstName: 'Grace',
+      lastName: 'Hopper',
+      address: { city: 'New York', number: 2 },
+    });
+    sandbox.update(person, undefined);
+    expect(root[0][0]).toBe('London');
+    sandbox.process(update(city, (value) => value + '!'));
+    expect(root[0][0]).toBe('London!');
+    expect(root[0][1]).toEqual({
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      address: { city: 'London!', number: 1 },
+    });
+  });
+
+  it('uses a promised initial object after resetting its root', async () => {
+    const person = useState(Promise.resolve({ name: 'Ada' }));
+    const name = person.prop('name');
+    const root: any[] = [];
+    const sandbox = await render(name, new JsonAutomaton(root));
+    sandbox.update(person, { name: 'Grace' });
+    await sandbox.update(person, undefined);
+    await sandbox.process(
+      update(name, (value) => Promise.resolve(value + '!'))
+    );
+    expect(root).toEqual(['Ada!']);
+  });
+
+  it('supplies actual null and undefined property values to updaters', async () => {
+    const state = useState<{ name: string | null; nickname?: string }>({
+      name: null,
+    });
+    const root: any[] = [];
+    const name = state.prop('name');
+    const nickname = state.prop('nickname');
+    const sandbox = await render([name, nickname], new JsonAutomaton(root));
+    const seen: unknown[] = [];
+    await sandbox.process(
+      update(name, (value) => {
+        seen.push(value);
+        return Promise.resolve(value ?? 'Alice');
+      })
+    );
+    sandbox.process(
+      update(nickname, (value) => {
+        seen.push(value);
+        return value ?? 'Al';
+      })
+    );
+    expect(seen).toEqual([null, undefined]);
+    expect(root).toEqual([['Alice', 'Al']]);
+  });
+
+  it('invalidates changed array indices and length, not unaffected siblings', async () => {
+    const state = useState({
+      items: [{ name: 'A' }, { name: 'B' }],
+      caption: 'List',
+    });
+    const items = state.prop('items');
+    const len = items.prop('length');
+    const first = items.prop(0).prop('name');
+    const second = items.prop(1).prop('name');
+    let firstReads = 0;
+    let captionReads = 0;
+    let secondReads = 0;
+    const view = [
+      len,
+      first.map((value) => {
+        firstReads++;
+        return value;
+      }),
+      second.map((value) => {
+        secondReads++;
+        return value;
+      }),
+      items.prop(2).prop('name'),
+      state.prop('caption').map((value) => {
+        captionReads++;
+        return value;
+      }),
+    ];
+    const root: any[] = [];
+    const sandbox = await render(view, new JsonAutomaton(root));
+    sandbox.update(len, 1);
+    expect(root).toEqual([[1, 'A', undefined, undefined, 'List']]);
+    expect([firstReads, captionReads, secondReads]).toEqual([1, 1, 2]);
+    sandbox.update(items.prop(2), { name: 'C' });
+    expect(root).toEqual([[3, 'A', undefined, 'C', 'List']]);
+    expect([firstReads, captionReads, secondReads]).toEqual([1, 1, 2]);
+    sandbox.update(items.prop(0).prop('name'), 'AA');
+    expect(root).toEqual([[3, 'AA', undefined, 'C', 'List']]);
+    expect([firstReads, captionReads]).toEqual([2, 1]);
+  });
+
+  it('cannot construct an uncached property declaration at runtime', () => {
+    const person = createPerson();
+    expect(() => new (PropState as any)(person, 'firstName')).toThrow(
+      'canonical PropState'
+    );
+    const tuple = useState<[string, number]>(['A', 1]);
+    expect(tuple.prop(0)).toBe(tuple.prop('0'));
+  });
 });

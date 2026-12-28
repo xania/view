@@ -1,4 +1,11 @@
-import { Lense, Sandbox, update, UpdateCommand, useState } from '../lib';
+import {
+  Lense,
+  PropState,
+  Sandbox,
+  update,
+  UpdateCommand,
+  useState,
+} from '../lib';
 
 declare const sandbox: Sandbox;
 const person = useState({
@@ -43,3 +50,6 @@ update(city, (value) => value.length);
 new UpdateCommand(city, 1);
 // @ts-expect-error derived properties have no writable path
 sandbox.update(person.map((p) => p.address).prop('city'), 'Paris');
+
+// @ts-expect-error property lenses cannot be created independently of the cache
+new PropState(person, 'firstName');

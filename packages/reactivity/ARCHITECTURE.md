@@ -27,7 +27,9 @@ fragment, so use the returned width. Never inspect it in the interpreter.
 
 Each lens owns a lazy map from property keys to canonical `PropState`
 declarations. Repeating a path reuses every step and its symbol. The map
-has the parent's lifetime and never holds sandbox values.
+has the parent's lifetime and never holds sandbox values. Construction is
+restricted to the cache; numeric keys and their string forms are the same
+JavaScript property.
 
 The compiler emits structural property reads and groups bindings by their
 deepest writable path. A function can observe its entire input, so a path
@@ -39,7 +41,11 @@ The sandbox reads from the live root and copies just the objects along a
 written path, preserving other branches and shared initial declarations.
 Run the selected patch, ancestor observers and descendants of the replaced
 value, each with its own cursor. A whole-state write includes every property
-path. A leaf write never runs a sibling's program.
+path. A leaf write never runs an unaffected sibling's program. Array index
+extension and length truncation additionally invalidate changed length or
+index bindings, including nested observers. An undefined root reset uses
+the initial declaration for reads and writes; nullable or optional leaf
+update commands receive the actual property value.
 
 ### Streaming in declaration order
 

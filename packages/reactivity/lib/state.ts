@@ -33,6 +33,9 @@ class ArrowBase<S = unknown, T = unknown> {
   }
 }
 
+// Only the declaration cache can construct a property lens.
+const propStateToken = Symbol('PropState');
+
 export abstract class Lense<T = any, Writable extends boolean = boolean> {
   readonly key = Symbol();
   readonly initial?: Value<T>;
@@ -42,17 +45,22 @@ export abstract class Lense<T = any, Writable extends boolean = boolean> {
 
   prop<K extends keyof T>(key: K): PropState<T, K, Writable> {
     const properties = (this.properties ??= new Map());
-    let property = properties.get(key);
+    // JavaScript canonicalizes numeric property keys to strings.
+    const cacheKey = typeof key === 'number' ? String(key) : key;
+    let property = properties.get(cacheKey);
     if (!property) {
-      property = new PropState(this, key);
-      properties.set(key, property);
+      property = new PropState(this, key, propStateToken);
+      properties.set(cacheKey, property);
     }
     return property;
   }
 
+  *propertyLenses(): Generator<PropState<any, any, Writable>> {
+    if (this.properties) yield* this.properties.values();
+  }
+
   *descendants(): Generator<Lense> {
-    if (!this.properties) return;
-    for (const property of this.properties.values()) {
+    for (const property of this.propertyLenses()) {
       yield property;
       yield* property.descendants();
     }
@@ -92,9 +100,12 @@ export class PropState<
 > extends Lense<T[K], Writable> {
   constructor(
     readonly parent: Lense<T, Writable>,
-    readonly property: K
+    readonly property: K,
+    token: typeof propStateToken
   ) {
     super(parent.writable);
+    if (token !== propStateToken)
+      throw Error('Use parent.prop(key) to obtain a canonical PropState');
     this.initial = mapValue(parent.initial, (value) => value[property]);
   }
 
